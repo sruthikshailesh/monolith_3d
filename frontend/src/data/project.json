@@ -1,0 +1,204 @@
+{
+  "name": "Monolith",
+  "tagline": "Living above the ordinary.",
+  "location": "Chennai, Tamil Nadu",
+  "navigation": [
+    { "label": "About", "href": "#about" },
+    { "label": "Floors", "href": "#floors" },
+    { "label": "Contact", "href": "#contact" }
+  ],
+  "floors": [
+    {
+      "level": 1,
+      "label": "Level 1",
+      "apartments": [
+        {
+          "id": "L1-A",
+          "type": "2 Bed Corner",
+          "area": 1150,
+          "bedrooms": 2,
+          "bathrooms": 2,
+          "balconies": 1,
+          "available": true
+        },
+        {
+          "id": "L1-B",
+          "type": "2 Bed",
+          "area": 980,
+          "bedrooms": 2,
+          "bathrooms": 2,
+          "balconies": 1,
+          "available": true
+        },
+        {
+          "id": "L1-C",
+          "type": "1 Bed",
+          "area": 720,
+          "bedrooms": 1,
+          "bathrooms": 1,
+          "balconies": 1,
+          "available": false
+        },
+        {
+          "id": "L1-D",
+          "type": "3 Bed",
+          "area": 1480,
+          "bedrooms": 3,
+          "bathrooms": 3,
+          "balconies": 2,
+          "available": true
+        }
+      ]
+    },
+    {
+      "level": 2,
+      "label": "Level 2",
+      "apartments": [
+        {
+          "id": "L2-A",
+          "type": "1 Bed",
+          "area": 760,
+          "bedrooms": 1,
+          "bathrooms": 1,
+          "balconies": 1,
+          "available": true
+        },
+        {
+          "id": "L2-B",
+          "type": "2 Bed",
+          "area": 1020,
+          "bedrooms": 2,
+          "bathrooms": 2,
+          "balconies": 1,
+          "available": true
+        },
+        {
+          "id": "L2-C",
+          "type": "3 Bed",
+          "area": 1520,
+          "bedrooms": 3,
+          "bathrooms": 3,
+          "balconies": 2,
+          "available": false
+        }
+      ]
+    },
+    {
+      "level": 3,
+      "label": "Level 3",
+      "apartments": [
+        {
+          "id": "L3-A",
+          "type": "2 Bed",
+          "area": 1050,
+          "bedrooms": 2,
+          "bathrooms": 2,
+          "balconies": 1,
+          "available": false
+        },
+        {
+          "id": "L3-B",
+          "type": "2 Bed Corner",
+          "area": 1280,
+          "bedrooms": 2,
+          "bathrooms": 2,
+          "balconies": 2,
+          "available": true
+        },
+        {
+          "id": "L3-C",
+          "type": "3 Bed",
+          "area": 1610,
+          "bedrooms": 3,
+          "bathrooms": 3,
+          "balconies": 2,
+          "available": true
+        },
+        {
+          "id": "L3-D",
+          "type": "3 Bed",
+          "area": 1740,
+          "bedrooms": 3,
+          "bathrooms": 3,
+          "balconies": 2,
+          "available": false
+        }
+      ]
+    },
+    {
+      "level": 4,
+      "label": "Level 4",
+      "apartments": [
+        {
+          "id": "L4-A",
+          "type": "2 Bed",
+          "area": 990,
+          "bedrooms": 2,
+          "bathrooms": 2,
+          "balconies": 1,
+          "available": true
+        },
+        {
+          "id": "L4-B",
+          "type": "2 Bed Corner",
+          "area": 1320,
+          "bedrooms": 2,
+          "bathrooms": 2,
+          "balconies": 2,
+          "available": true
+        },
+        {
+          "id": "L4-C",
+          "type": "3 Bed",
+          "area": 1680,
+          "bedrooms": 3,
+          "bathrooms": 3,
+          "balconies": 2,
+          "available": false
+        }
+      ]
+    },
+    {
+      "level": 5,
+      "label": "Level 5",
+      "apartments": [
+        {
+          "id": "L5-A",
+          "type": "Penthouse 4 Bed",
+          "area": 2100,
+          "bedrooms": 4,
+          "bathrooms": 4,
+          "balconies": 3,
+          "available": true
+        },
+        {
+          "id": "L5-B",
+          "type": "Penthouse 4 Bed",
+          "area": 2200,
+          "bedrooms": 4,
+          "bathrooms": 4,
+          "balconies": 3,
+          "available": false
+        },
+        {
+          "id": "L5-C",
+          "type": "Penthouse 4 Bed",
+          "area": 1950,
+          "bedrooms": 4,
+          "bathrooms": 4,
+          "balconies": 2,
+          "available": true
+        },
+        {
+          "id": "L5-D",
+          "type": "3 Bed",
+          "area": 1700,
+          "bedrooms": 3,
+          "bathrooms": 3,
+          "balconies": 2,
+          "available": true
+        }
+      ]
+    }
+  ]
+}
