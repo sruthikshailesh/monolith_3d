@@ -24,6 +24,8 @@ import {
 const COOL = "#5ec8ff";
 const WARM = "#c9a46a";
 const GREEN = "#1f3b2c";
+const GREEN_LIGHT = "#2a4d38";
+const FRAME = "#1a2028";
 
 type ProgressRef = RefObject<number>;
 
@@ -47,6 +49,9 @@ function FloorBlock({ floor, progress, reducedMotion }: FloorBlockProps) {
   const bodyHeight = FLOOR_HEIGHT - SLAB_THICKNESS;
   const isPenthouse = floor.level === 5;
   const terraceDepth = balconyDepth(floor.level);
+  const glassHeight = FLOOR_HEIGHT * 0.55;
+  const glassY = baseY + SLAB_THICKNESS + bodyHeight / 2;
+  const glassTop = glassY + glassHeight / 2;
 
   const bays = useMemo(() => apartmentLayout(floor), [floor]);
 
@@ -88,13 +93,13 @@ function FloorBlock({ floor, progress, reducedMotion }: FloorBlockProps) {
     const edgeMaterial = edgesRef.current?.material as THREE.Material | undefined;
     if (edgeMaterial) {
       edgeMaterial.transparent = true;
-      edgeMaterial.opacity = reveal;
+      edgeMaterial.opacity = reveal * 0.6;
     }
   });
 
   return (
     <group name={`floor-${floor.level}`}>
-      {/* Slab with a bright edge highlight. */}
+      {/* Slab with a soft edge highlight. */}
       <mesh position={[offset, baseY + SLAB_THICKNESS / 2, 0]}>
         <boxGeometry args={[width, SLAB_THICKNESS, depth]} />
         <meshStandardMaterial color="#101418" metalness={0.5} roughness={0.4} />
@@ -126,21 +131,43 @@ function FloorBlock({ floor, progress, reducedMotion }: FloorBlockProps) {
         <meshStandardMaterial color="#15191f" metalness={0.4} roughness={0.45} />
       </mesh>
 
-      {/* One glass bay per apartment. */}
-      {bays.map((bay, index) => (
-        <mesh
-          key={bay.id}
-          name={`bay-${bay.id}`}
-          position={[
-            offset + bay.x,
-            baseY + SLAB_THICKNESS + bodyHeight / 2,
-            depth / 2 + 0.04,
-          ]}
-          material={glassMaterials[index]}
-        >
-          <boxGeometry args={[bay.width * 0.8, FLOOR_HEIGHT * 0.55, 0.06]} />
-        </mesh>
-      ))}
+      {/* One glass bay per apartment, framed by two mullions. */}
+      {bays.map((bay, index) => {
+        const bayWidth = bay.width * 0.8;
+        const glassZ = depth / 2 + 0.04;
+        const frameZ = depth / 2 + 0.09;
+
+        return (
+          <group key={bay.id} name={`bay-${bay.id}`}>
+            <mesh
+              position={[offset + bay.x, glassY, glassZ]}
+              material={glassMaterials[index]}
+            >
+              <boxGeometry args={[bayWidth, glassHeight, 0.06]} />
+            </mesh>
+
+            {[-1, 1].map((side) => (
+              <mesh
+                key={side}
+                position={[offset + bay.x + side * (bayWidth / 2), glassY, frameZ]}
+              >
+                <boxGeometry args={[0.04, glassHeight, 0.06]} />
+                <meshStandardMaterial
+                  color={FRAME}
+                  metalness={0.6}
+                  roughness={0.3}
+                />
+              </mesh>
+            ))}
+          </group>
+        );
+      })}
+
+      {/* Spandrel band across the top of the glass line. */}
+      <mesh position={[offset, glassTop + 0.03, depth / 2 + 0.06]}>
+        <boxGeometry args={[width, 0.05, 0.08]} />
+        <meshStandardMaterial color={FRAME} metalness={0.6} roughness={0.3} />
+      </mesh>
 
       {isPenthouse ? (
         <>
@@ -173,30 +200,53 @@ function FloorBlock({ floor, progress, reducedMotion }: FloorBlockProps) {
   );
 }
 
+const PLANTER_COUNT = 28;
+
 export default function Building({ floors, progress, reducedMotion }: BuildingProps) {
   const ordered = useMemo(
     () => [...floors].sort((a, b) => a.level - b.level),
     [floors]
   );
 
-  const plinthWidth = Math.max(...floors.map(floorWidth)) + 2.8;
-  const plinthDepth = BASE_DEPTH + 2.8;
+  // Podium: 2 units of plinth on every side of the widest floor.
+  const plinthWidth = Math.max(...floors.map(floorWidth)) + 4;
+  const plinthDepth = BASE_DEPTH + 4;
 
-  // Low planting around the plinth, placed by index so it never changes.
+  // Planting ring around the full perimeter, placed by index so it never changes.
   const planting = useMemo(() => {
-    const count = 12;
-    const rx = plinthWidth / 2 + 0.9;
-    const rz = plinthDepth / 2 + 0.9;
+    const ringWidth = plinthWidth + 1.6;
+    const ringDepth = plinthDepth + 1.6;
+    const halfW = ringWidth / 2;
+    const halfD = ringDepth / 2;
+    const perimeter = 2 * (ringWidth + ringDepth);
 
-    return Array.from({ length: count }, (_, i) => {
-      const angle = (i / count) * Math.PI * 2;
+    return Array.from({ length: PLANTER_COUNT }, (_, i) => {
+      const t = (i / PLANTER_COUNT) * perimeter;
+      let x = 0;
+      let z = 0;
+
+      if (t < ringWidth) {
+        x = -halfW + t;
+        z = halfD;
+      } else if (t < ringWidth + ringDepth) {
+        x = halfW;
+        z = halfD - (t - ringWidth);
+      } else if (t < 2 * ringWidth + ringDepth) {
+        x = halfW - (t - ringWidth - ringDepth);
+        z = -halfD;
+      } else {
+        x = -halfW;
+        z = -halfD + (t - 2 * ringWidth - ringDepth);
+      }
+
       return {
         key: `plant-${i}`,
-        x: Math.cos(angle) * rx,
-        z: Math.sin(angle) * rz,
-        width: 0.5 + ((i * 7) % 5) * 0.12,
-        depth: 0.5 + ((i * 3) % 4) * 0.1,
-        height: 0.3 + ((i * 5) % 7) * 0.05,
+        x,
+        z,
+        width: 0.45 + ((i * 3) % 3) * 0.1,
+        depth: 0.45 + ((i * 5) % 3) * 0.1,
+        height: 0.5 + ((i * 7) % 7) * 0.1,
+        color: i % 3 === 0 ? GREEN_LIGHT : GREEN,
       };
     });
   }, [plinthWidth, plinthDepth]);
@@ -215,10 +265,20 @@ export default function Building({ floors, progress, reducedMotion }: BuildingPr
         <meshStandardMaterial color="#15181d" metalness={0.35} roughness={0.6} />
       </mesh>
 
+      {/* Planter bed along the front of the podium. */}
+      <mesh position={[0, 0.125, plinthDepth / 2 + 0.5]}>
+        <boxGeometry args={[plinthWidth + 1.6, 0.25, 0.6]} />
+        <meshStandardMaterial color={GREEN} metalness={0.05} roughness={0.9} />
+      </mesh>
+
       {planting.map((plant) => (
         <mesh key={plant.key} position={[plant.x, plant.height / 2, plant.z]}>
           <boxGeometry args={[plant.width, plant.height, plant.depth]} />
-          <meshStandardMaterial color={GREEN} metalness={0.05} roughness={0.9} />
+          <meshStandardMaterial
+            color={plant.color}
+            metalness={0.05}
+            roughness={0.9}
+          />
         </mesh>
       ))}
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { useEffect, useRef } from "react";
 import type { RefObject } from "react";
 
 import type { Floor } from "@/lib/project";
@@ -17,10 +18,25 @@ type BuildingSceneProps = {
 const FOV = 35;
 // Width the camera must frame, in world units: the plinth plus some air.
 const FIT_WIDTH = 9;
+// Extra distance for narrow screens, so the whole tower fits.
+const NARROW_PULLBACK = 4;
+const NARROW_MAX_WIDTH = 640;
 
 function CameraRig({ progress }: { progress: RefObject<number> }) {
   const camera = useThree((state) => state.camera);
   const size = useThree((state) => state.size);
+  const narrowRef = useRef(false);
+
+  // Read the window width here, not in React state, so scroll stays cheap.
+  useEffect(() => {
+    const update = () => {
+      narrowRef.current = window.innerWidth < NARROW_MAX_WIDTH;
+    };
+
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, []);
 
   useFrame(() => {
     const p = progress.current ?? 0;
@@ -30,7 +46,10 @@ function CameraRig({ progress }: { progress: RefObject<number> }) {
     const aspect = size.width / Math.max(size.height, 1);
     const tanHalf = Math.tan((Math.PI * FOV) / 360);
     const fitDistance = FIT_WIDTH / (2 * tanHalf * Math.max(aspect, 0.3));
-    const distance = Math.max(state.distance, fitDistance);
+    const distance = Math.max(
+      state.distance + (narrowRef.current ? NARROW_PULLBACK : 0),
+      fitDistance
+    );
 
     camera.position.set(
       Math.cos(state.angle) * distance,

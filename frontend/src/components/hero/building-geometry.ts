@@ -5,16 +5,17 @@ import type { Floor } from "@/lib/project";
  * No React, no three.js: only numbers that the renderer reads.
  */
 
-export const FLOOR_HEIGHT = 1.1;
+export const FLOOR_HEIGHT = 1.45;
 export const SLAB_THICKNESS = 0.14;
 export const BASE_DEPTH = 6;
 export const PLINTH_HEIGHT = 0.5;
 
 export const UNIT_WIDTH = 0.9;
 export const UNIT_GAP = 0.08;
-export const FLOOR_MARGIN = 1.2;
-export const SETBACK_PER_LEVEL = 0.35;
-export const FLOOR_OFFSET = 0.18;
+export const FLOOR_MARGIN = 0.8;
+export const SETBACK_PER_LEVEL = 0.55;
+export const MIN_DEPTH = 2.8;
+export const FLOOR_OFFSET = 0.32;
 
 export function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -39,7 +40,7 @@ export function floorWidth(floor: Floor): number {
 
 /** Upper floors are shallower, which makes the stepped massing. */
 export function floorDepth(level: number): number {
-  return BASE_DEPTH - Math.max(level - 1, 0) * SETBACK_PER_LEVEL;
+  return Math.max(MIN_DEPTH, BASE_DEPTH - Math.max(level - 1, 0) * SETBACK_PER_LEVEL);
 }
 
 /** A slight zigzag between consecutive levels. Level 1 stays centered. */
@@ -54,7 +55,7 @@ export function floorY(level: number): number {
 }
 
 export function balconyDepth(level: number): number {
-  return level === 5 ? 0.9 : 0.55;
+  return level === 5 ? 1.3 : 0.75;
 }
 
 export type BayLayout = {
@@ -94,8 +95,8 @@ export function cameraState(progress: number): CameraState {
   const p = clamp(progress, 0, 1);
   return {
     angle: 0.6 + p * 1.1,
-    distance: lerp(26, 17, smoothstep(0.55, 1, p)),
+    distance: lerp(22, 15, smoothstep(0.55, 1, p)),
     height: lerp(4, 7, p),
-    lookAtY: lerp(3.2, 4.2, p),
+    lookAtY: lerp(4.6, 4.0, p),
   };
 }
