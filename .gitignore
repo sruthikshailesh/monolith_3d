@@ -1,0 +1,16 @@
+# dependencies
+node_modules
+
+# env and secrets
+.env
+.env.local
+.env*.local
+
+# build output
+.next
+out
+dist
+
+# misc
+.DS_Store
+*.log
