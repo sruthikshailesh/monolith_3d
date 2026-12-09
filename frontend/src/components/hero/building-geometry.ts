@@ -55,7 +55,7 @@ export function floorY(level: number): number {
 }
 
 export function balconyDepth(level: number): number {
-  return level === 5 ? 1.3 : 0.75;
+  return level === 5 ? 1.6 : 1.1;
 }
 
 export type BayLayout = {
@@ -95,8 +95,8 @@ export function cameraState(progress: number): CameraState {
   const p = clamp(progress, 0, 1);
   return {
     angle: 0.6 + p * 1.1,
-    distance: lerp(22, 15, smoothstep(0.55, 1, p)),
+    distance: lerp(22, 19, smoothstep(0.55, 1, p)),
     height: lerp(4, 7, p),
-    lookAtY: lerp(4.6, 4.0, p),
+    lookAtY: lerp(4.6, 3.6, p),
   };
 }
