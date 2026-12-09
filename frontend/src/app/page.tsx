@@ -1,3 +1,4 @@
+import HeroScroll from "@/components/hero/HeroScroll";
 import project from "@/lib/project";
 
 async function getCurrentYear() {
@@ -30,21 +31,7 @@ export default async function Home() {
       </header>
 
       <main id="top" className="flex-1">
-        <section className="mx-auto w-full max-w-5xl px-6 py-24 sm:py-32">
-          <h1 className="text-4xl font-semibold tracking-tight sm:text-6xl">
-            {project.name}
-          </h1>
-          <p className="mt-6 max-w-xl text-lg text-neutral-300 sm:text-xl">
-            {project.tagline}
-          </p>
-          <p className="mt-3 text-sm text-neutral-400">{project.location}</p>
-          <a
-            href="#contact"
-            className="mt-10 inline-flex items-center rounded-full bg-neutral-100 px-6 py-3 text-sm font-medium text-neutral-950 transition-colors hover:bg-neutral-300"
-          >
-            Book a viewing
-          </a>
-        </section>
+        <HeroScroll project={project} />
 
         <section id="about" className="scroll-mt-16 border-t border-neutral-800">
           <div className="mx-auto w-full max-w-5xl px-6 py-20">
