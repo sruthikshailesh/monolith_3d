@@ -1,11 +1,18 @@
 "use client";
 
 import { useFrame } from "@react-three/fiber";
+import type { ThreeEvent } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import type { RefObject } from "react";
 import * as THREE from "three";
 
 import type { Floor } from "@/lib/project";
+import {
+  getHoveredLevel,
+  getSelectedLevel,
+  setHoveredLevel,
+  toggleSelectedLevel,
+} from "./floor-selection";
 import {
   BAY_GAP,
   BAY_PITCH,
@@ -36,6 +43,7 @@ const PLANT = "#24402f";
 const WARM = "#ffd39a";
 const COOL = "#7fb4e0";
 const DARK_WINDOW = "#14181e";
+const ACCENT = "#5ec8ff";
 
 const FADE_END = 0.25;
 // How deep the glazing sits behind the body face.
@@ -85,6 +93,30 @@ function disposeSet(set: FloorMaterials) {
   set.plant.dispose();
   set.glass.forEach((material) => material.dispose());
   set.lobby?.dispose();
+}
+
+// One shared frame pointer, so moving between meshes of the same floor does
+// not clear the hover between them.
+let hoverClearFrame: number | null = null;
+
+function hoverFloor(level: number) {
+  if (hoverClearFrame !== null) {
+    cancelAnimationFrame(hoverClearFrame);
+    hoverClearFrame = null;
+  }
+  setHoveredLevel(level);
+  document.body.style.cursor = "pointer";
+}
+
+function leaveFloor(level: number) {
+  if (hoverClearFrame !== null) cancelAnimationFrame(hoverClearFrame);
+  hoverClearFrame = requestAnimationFrame(() => {
+    hoverClearFrame = null;
+    if (getHoveredLevel() === level) {
+      setHoveredLevel(null);
+      document.body.style.cursor = "";
+    }
+  });
 }
 
 /** The two bays that carry the ground-floor lobby. */
@@ -184,10 +216,42 @@ function FloorBlock({ floor, progress }: FloorBlockProps) {
     };
   }, [materials]);
 
+  // Outline of the floor volume. It is only visible on hover or selection.
+  const outline = useMemo(() => {
+    // A hair larger than the massing, so the line is not hidden inside it.
+    const box = new THREE.BoxGeometry(width + 0.06, FLOOR_HEIGHT + 0.02, depth + 0.06);
+    const geometry = new THREE.EdgesGeometry(box);
+    box.dispose();
+
+    return {
+      geometry,
+      material: new THREE.LineBasicMaterial({
+        color: isPenthouse ? GOLD : ACCENT,
+        transparent: true,
+        opacity: 0,
+      }),
+    };
+  }, [width, depth, isPenthouse]);
+
+  const outlineRef = useRef<THREE.LineBasicMaterial | null>(null);
+
+  useEffect(() => {
+    outlineRef.current = outline.material;
+    return () => {
+      outline.geometry.dispose();
+      outline.material.dispose();
+      outlineRef.current = null;
+    };
+  }, [outline]);
+
   useFrame(() => {
     const p = progress.current ?? 0;
     const fade = smoothstep(0, FADE_END, p);
     const reveal = revealAmount(floor.level, p);
+    const selected = getSelectedLevel();
+    const hovered = getHoveredLevel();
+    const isSelected = selected === floor.level;
+    const isDimmed = selected !== null && !isSelected;
     const set = materialsRef.current;
     if (!set) return;
 
@@ -199,16 +263,39 @@ function FloorBlock({ floor, progress }: FloorBlockProps) {
     set.gold.opacity = fade;
     set.plant.opacity = fade;
 
+    // Selection multiplies the reveal, it never replaces it.
+    const boost = isSelected ? 1.4 : isDimmed ? 0.35 : 1;
+
     set.glass.forEach((material, index) => {
       material.opacity = fade;
-      material.emissiveIntensity = reveal * (intensities[index] ?? 0);
+      material.emissiveIntensity = reveal * (intensities[index] ?? 0) * boost;
     });
 
     if (set.lobby) {
       set.lobby.opacity = fade;
       set.lobby.emissiveIntensity = reveal * 0.5;
     }
+
+    const line = outlineRef.current;
+    if (line) {
+      line.opacity = fade * (isSelected ? 1 : hovered === floor.level ? 0.8 : 0);
+    }
   });
+
+  const handlePointerOver = (event: ThreeEvent<PointerEvent>) => {
+    event.stopPropagation();
+    hoverFloor(floor.level);
+  };
+
+  const handlePointerOut = (event: ThreeEvent<PointerEvent>) => {
+    event.stopPropagation();
+    leaveFloor(floor.level);
+  };
+
+  const handleClick = (event: ThreeEvent<MouseEvent>) => {
+    event.stopPropagation();
+    toggleSelectedLevel(floor.level);
+  };
 
   // One pier and one fin on every bay boundary.
   const boundaries = useMemo(
@@ -238,16 +325,34 @@ function FloorBlock({ floor, progress }: FloorBlockProps) {
       </mesh>
 
       {/* Solid core behind the facade, so the frame has a back */}
-      <mesh position={[0, baseY + SLAB_THICKNESS + bodyHeight / 2, -RECESS / 2]}>
+      <mesh
+        position={[0, baseY + SLAB_THICKNESS + bodyHeight / 2, -RECESS / 2]}
+        onPointerOver={handlePointerOver}
+        onPointerOut={handlePointerOut}
+        onClick={handleClick}
+      >
         <boxGeometry args={[width - 0.04, bodyHeight, depth - RECESS]} />
         <primitive object={materials.body} attach="material" />
       </mesh>
+
+      {/* Floor outline, shown on hover and selection */}
+      <lineSegments
+        geometry={outline.geometry}
+        material={outline.material}
+        position={[0, baseY + FLOOR_HEIGHT / 2, 0]}
+        renderOrder={2}
+      />
 
       {/* Glass bays, set 0.2 behind the body face */}
       {bays.map((bay, index) =>
         lobby.includes(index) ? null : (
           <group key={bay.id} name={`bay-${bay.id}`}>
-            <mesh position={[bay.x, glassY, glassZ]}>
+            <mesh
+              position={[bay.x, glassY, glassZ]}
+              onPointerOver={handlePointerOver}
+              onPointerOut={handlePointerOut}
+              onClick={handleClick}
+            >
               <boxGeometry args={[glassWidth, glassHeight, 0.06]} />
               <primitive object={materials.glass[index]} attach="material" />
             </mesh>

@@ -23,53 +23,10 @@ const FIT_WIDTH = 10.8;
 const NARROW_PULLBACK = 4;
 const NARROW_MAX_WIDTH = 640;
 
-const SKY_DARK = "#050608";
+const STAGE = "#0a0b0e";
 const CITY_COLOR = "#0c0e12";
 const CITY_COUNT = 24;
 const FADE_END = 0.25;
-
-/** Small dark texture, so glass and metal have one environment to reflect. */
-function SkyEnvironment() {
-  const scene = useThree((state) => state.scene);
-  const sceneRef = useRef<THREE.Scene | null>(null);
-
-  useEffect(() => {
-    sceneRef.current = scene;
-  }, [scene]);
-
-  useEffect(() => {
-    const target = sceneRef.current;
-    if (!target) return;
-
-    const canvas = document.createElement("canvas");
-    canvas.width = 4;
-    canvas.height = 96;
-    const context = canvas.getContext("2d");
-    if (!context) return;
-
-    const gradient = context.createLinearGradient(0, 0, 0, 96);
-    gradient.addColorStop(0, "#1b2233");
-    gradient.addColorStop(0.55, "#10141d");
-    gradient.addColorStop(0.86, "#2b2520");
-    gradient.addColorStop(1, "#050608");
-    context.fillStyle = gradient;
-    context.fillRect(0, 0, 4, 96);
-
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.mapping = THREE.EquirectangularReflectionMapping;
-    texture.colorSpace = THREE.SRGBColorSpace;
-
-    target.environment = texture;
-    target.environmentIntensity = 0.5;
-
-    return () => {
-      target.environment = null;
-      texture.dispose();
-    };
-  }, []);
-
-  return null;
-}
 
 function CitySilhouette({ progress }: { progress: RefObject<number> }) {
   // Far skyline behind the building, placed by index so it never changes.
@@ -216,14 +173,13 @@ export default function BuildingScene({
         far: 200,
       }}
     >
-      <fog attach="fog" args={[SKY_DARK, 28, 70]} />
+      <fog attach="fog" args={[STAGE, 24, 60]} />
 
       <CameraRig progress={progressRef} reducedMotion={reducedMotion} />
-      <SkyEnvironment />
 
-      <ambientLight color="#9aa6bd" intensity={0.65} />
-      <directionalLight color="#fff2e4" intensity={1.3} position={[14, 16, 12]} />
-      <directionalLight color="#8fb0d8" intensity={0.4} position={[-12, 8, -10]} />
+      <ambientLight color="#8a94a6" intensity={0.35} />
+      <directionalLight color="#ffffff" intensity={0.9} position={[-10, 16, 10]} />
+      <directionalLight color="#7fb4e0" intensity={0.6} position={[12, 9, -14]} />
 
       <CitySilhouette progress={progressRef} />
 

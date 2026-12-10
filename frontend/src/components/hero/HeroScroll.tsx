@@ -5,11 +5,13 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import type { Project } from "@/lib/project";
 import { smoothstep } from "./building-geometry";
+import FloorPicker from "./FloorPicker";
+import FloorWidget from "./FloorWidget";
 
 const BuildingScene = dynamic(() => import("./BuildingScene"), {
   ssr: false,
   loading: () => (
-    <div className="absolute inset-0 flex items-center justify-center bg-[#050608]">
+    <div className="absolute inset-0 flex items-center justify-center bg-[#0a0b0e]">
       <span className="text-xs tracking-[0.5em] text-neutral-500">MONOLITH</span>
     </div>
   ),
@@ -139,7 +141,7 @@ export default function HeroScroll({ project }: HeroScrollProps) {
 
   if (webgl === "unsupported") {
     return (
-      <section className="relative flex min-h-[70vh] items-center justify-center bg-[#050608] px-6">
+      <section className="relative flex min-h-[70vh] items-center justify-center bg-[#0a0b0e] px-6">
         <div className="text-center">
           <h1 className="text-5xl font-semibold tracking-[0.2em] uppercase sm:text-7xl">
             {project.name}
@@ -152,32 +154,30 @@ export default function HeroScroll({ project }: HeroScrollProps) {
   }
 
   return (
-    <section ref={trackRef} aria-label={`${project.name} building`} className="relative h-[300vh] bg-[#050608]">
+    <section ref={trackRef} aria-label={`${project.name} building`} className="relative h-[300vh] bg-[#0a0b0e]">
       <div
         ref={stageRef}
-        className="sticky top-16 h-[calc(100vh-4rem)] overflow-hidden bg-[#050608] [--e:0] [--end-scale:0.66] [--p:0] sm:[--end-scale:0.79]"
+        className="sticky top-16 h-[calc(100vh-4rem)] overflow-hidden bg-[#0a0b0e] [--e:0] [--end-scale:0.66] [--p:0] sm:[--end-scale:0.79]"
       >
-        {/* Soft sky that appears behind the building from progress 0.3. */}
+        {/* Graphite gradient, from CSS so the canvas stays transparent. */}
         <div
           aria-hidden
           className="pointer-events-none absolute inset-0 z-0"
-          style={{ opacity: "calc((var(--p) - 0.3) * 1.4286)" }}
-        >
-          <div
-            className="absolute inset-0"
-            style={{
-              background:
-                "linear-gradient(to top, #050608 0%, #0b0f18 45%, #1b2233 100%)",
-            }}
-          />
-          <div
-            className="absolute inset-x-0 bottom-0 h-1/2"
-            style={{
-              background:
-                "radial-gradient(ellipse at 50% 100%, rgba(224, 168, 120, 0.15) 0%, rgba(224, 168, 120, 0) 70%)",
-            }}
-          />
-        </div>
+          style={{
+            background:
+              "linear-gradient(to top, #0a0b0e 0%, #101218 55%, #14161c 100%)",
+          }}
+        />
+
+        {/* Soft glow that separates the tower from the background. */}
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 z-0"
+          style={{
+            background:
+              "radial-gradient(circle at 50% 46%, rgba(30, 36, 48, 0.3) 0%, rgba(30, 36, 48, 0) 55%)",
+          }}
+        />
 
         {webgl === "ready" ? (
           <div className="absolute inset-0 z-0">
@@ -187,6 +187,17 @@ export default function HeroScroll({ project }: HeroScrollProps) {
               reducedMotion={reducedMotion}
               paused={paused}
             />
+          </div>
+        ) : null}
+
+        {/* Floor picker and glass widget, faded in by scroll progress. */}
+        {webgl === "ready" ? (
+          <div
+            className="pointer-events-none absolute inset-0 z-20"
+            style={{ opacity: "calc((var(--p) - 0.6) * 4)" }}
+          >
+            <FloorPicker floors={project.floors} />
+            <FloorWidget floors={project.floors} />
           </div>
         ) : null}
 
