@@ -3,19 +3,29 @@ import type { Floor } from "@/lib/project";
 /**
  * Pure geometry and math for the hero building.
  * No React, no three.js: only numbers that the renderer reads.
+ *
+ * One strict grid: every floor is centered on x = 0 and every bay sits on
+ * BAY_PITCH. Setbacks happen in depth only.
  */
 
-export const FLOOR_HEIGHT = 1.45;
-export const SLAB_THICKNESS = 0.14;
-export const BASE_DEPTH = 6;
-export const PLINTH_HEIGHT = 0.5;
+export const BAY_WIDTH = 0.9;
+export const BAY_GAP = 0.1;
+export const BAY_PITCH = BAY_WIDTH + BAY_GAP;
 
-export const UNIT_WIDTH = 0.9;
-export const UNIT_GAP = 0.08;
-export const FLOOR_MARGIN = 0.8;
-export const SETBACK_PER_LEVEL = 0.55;
-export const MIN_DEPTH = 2.8;
-export const FLOOR_OFFSET = 0.32;
+export const FLOOR_HEIGHT = 1.35;
+export const SLAB_THICKNESS = 0.12;
+export const BASE_DEPTH = 6;
+export const PLINTH_HEIGHT = 0.4;
+export const PLINTH_MARGIN = 1.2;
+
+export const SETBACK_PER_LEVEL = 0.4;
+export const MIN_DEPTH = 3;
+
+// Kept for older imports. The layout below no longer uses margins or gaps.
+export const UNIT_WIDTH = BAY_WIDTH;
+export const UNIT_GAP = BAY_GAP;
+export const FLOOR_MARGIN = 0;
+export const FLOOR_OFFSET = 0;
 
 export function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -31,22 +41,14 @@ export function smoothstep(edge0: number, edge1: number, x: number): number {
   return t * t * (3 - 2 * t);
 }
 
-/** Width of a floor: one bay per apartment plus side margins. Never below 4. */
+/** Width of a floor: one bay per apartment, no side margins. */
 export function floorWidth(floor: Floor): number {
-  const count = floor.apartments.length;
-  const width = count * UNIT_WIDTH + Math.max(count - 1, 0) * UNIT_GAP + FLOOR_MARGIN;
-  return Math.max(4, width);
+  return Math.max(1, floor.apartments.length) * BAY_PITCH;
 }
 
-/** Upper floors are shallower, which makes the stepped massing. */
+/** Upper floors are shallower only. Width stays on the same grid. */
 export function floorDepth(level: number): number {
   return Math.max(MIN_DEPTH, BASE_DEPTH - Math.max(level - 1, 0) * SETBACK_PER_LEVEL);
-}
-
-/** A slight zigzag between consecutive levels. Level 1 stays centered. */
-export function floorOffsetX(level: number): number {
-  if (level <= 1) return 0;
-  return level % 2 === 0 ? FLOOR_OFFSET : -FLOOR_OFFSET;
 }
 
 /** Bottom of the slab for a level, on top of the plinth. */
@@ -55,7 +57,7 @@ export function floorY(level: number): number {
 }
 
 export function balconyDepth(level: number): number {
-  return level === 5 ? 1.6 : 1.1;
+  return level === 5 ? 1.4 : 0.9;
 }
 
 export type BayLayout = {
@@ -63,19 +65,20 @@ export type BayLayout = {
   x: number;
   width: number;
   available: boolean;
+  level: number;
 };
 
-/** One bay per apartment, left to right, in the order of project.json. */
+/** One bay per apartment, centered on x = 0, in the order of project.json. */
 export function apartmentLayout(floor: Floor): BayLayout[] {
-  const total =
-    floor.apartments.length * UNIT_WIDTH + Math.max(floor.apartments.length - 1, 0) * UNIT_GAP;
-  const start = -total / 2 + UNIT_WIDTH / 2;
+  const width = floorWidth(floor);
+  const start = -width / 2 + BAY_PITCH / 2;
 
   return floor.apartments.map((apartment, index) => ({
     id: apartment.id,
-    x: start + index * (UNIT_WIDTH + UNIT_GAP),
-    width: UNIT_WIDTH,
+    x: start + index * BAY_PITCH,
+    width: BAY_WIDTH,
     available: apartment.available,
+    level: floor.level,
   }));
 }
 
@@ -94,9 +97,9 @@ export type CameraState = {
 export function cameraState(progress: number): CameraState {
   const p = clamp(progress, 0, 1);
   return {
-    angle: 0.6 + p * 1.1,
-    distance: lerp(22, 19, smoothstep(0.55, 1, p)),
-    height: lerp(4, 7, p),
-    lookAtY: lerp(4.6, 3.6, p),
+    angle: 0.5 + p * 0.7,
+    distance: lerp(26, 20, smoothstep(0.3, 1, p)),
+    height: 4.4,
+    lookAtY: lerp(4, 4.6, p),
   };
 }

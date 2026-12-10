@@ -157,8 +157,30 @@ export default function HeroScroll({ project }: HeroScrollProps) {
         ref={stageRef}
         className="sticky top-16 h-[calc(100vh-4rem)] overflow-hidden bg-[#050608] [--e:0] [--end-scale:0.66] [--p:0] sm:[--end-scale:0.79]"
       >
+        {/* Soft sky that appears behind the building from progress 0.3. */}
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 z-0"
+          style={{ opacity: "calc((var(--p) - 0.3) * 1.4286)" }}
+        >
+          <div
+            className="absolute inset-0"
+            style={{
+              background:
+                "linear-gradient(to top, #050608 0%, #0b0f18 45%, #1b2233 100%)",
+            }}
+          />
+          <div
+            className="absolute inset-x-0 bottom-0 h-1/2"
+            style={{
+              background:
+                "radial-gradient(ellipse at 50% 100%, rgba(224, 168, 120, 0.15) 0%, rgba(224, 168, 120, 0) 70%)",
+            }}
+          />
+        </div>
+
         {webgl === "ready" ? (
-          <div className="absolute inset-0">
+          <div className="absolute inset-0 z-0">
             <BuildingScene
               floors={project.floors}
               progressRef={progressRef}

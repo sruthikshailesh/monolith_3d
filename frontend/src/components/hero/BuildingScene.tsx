@@ -7,7 +7,7 @@ import * as THREE from "three";
 
 import type { Floor } from "@/lib/project";
 import Building from "./Building";
-import { cameraState } from "./building-geometry";
+import { cameraState, smoothstep } from "./building-geometry";
 
 type BuildingSceneProps = {
   floors: Floor[];
@@ -17,47 +17,18 @@ type BuildingSceneProps = {
 };
 
 const FOV = 35;
-// Width the camera must frame, in world units: the plinth plus some air.
-const FIT_WIDTH = 9;
+// Width the camera must frame, in world units: the plinth diagonal plus air.
+const FIT_WIDTH = 10.8;
 // Extra distance for narrow screens, so the whole tower fits.
 const NARROW_PULLBACK = 4;
 const NARROW_MAX_WIDTH = 640;
 
-const SKY_VERTEX = /* glsl */ `
-  varying vec3 vDirection;
+const SKY_DARK = "#050608";
+const CITY_COLOR = "#0c0e12";
+const CITY_COUNT = 24;
+const FADE_END = 0.25;
 
-  void main() {
-    vDirection = normalize(position);
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  }
-`;
-
-const SKY_FRAGMENT = /* glsl */ `
-  varying vec3 vDirection;
-
-  void main() {
-    float h = clamp(vDirection.y * 1.5 + 0.14, 0.0, 1.0);
-
-    vec3 ground = vec3(0.102, 0.078, 0.125);
-    vec3 horizon = vec3(0.941, 0.655, 0.478);
-    vec3 middle = vec3(0.541, 0.435, 0.557);
-    vec3 top = vec3(0.165, 0.227, 0.361);
-
-    vec3 color = mix(ground, horizon, smoothstep(0.0, 0.2, h));
-    color = mix(color, middle, smoothstep(0.2, 0.5, h));
-    color = mix(color, top, smoothstep(0.5, 0.95, h));
-
-    vec3 sunDir = normalize(vec3(0.55, 0.16, -0.5));
-    float glow = pow(max(dot(normalize(vDirection), sunDir), 0.0), 8.0);
-    color += vec3(1.0, 0.62, 0.4) * glow * 0.4;
-
-    gl_FragColor = vec4(color, 1.0);
-  }
-`;
-
-const CITY_COUNT = 40;
-
-/** Small sky-coloured texture, so glass and metal reflect the sunset. */
+/** Small dark texture, so glass and metal have one environment to reflect. */
 function SkyEnvironment() {
   const scene = useThree((state) => state.scene);
   const sceneRef = useRef<THREE.Scene | null>(null);
@@ -77,10 +48,10 @@ function SkyEnvironment() {
     if (!context) return;
 
     const gradient = context.createLinearGradient(0, 0, 0, 96);
-    gradient.addColorStop(0, "#2a3a5c");
-    gradient.addColorStop(0.55, "#8a6f8e");
-    gradient.addColorStop(0.82, "#f0a77a");
-    gradient.addColorStop(1, "#1a1420");
+    gradient.addColorStop(0, "#1b2233");
+    gradient.addColorStop(0.55, "#10141d");
+    gradient.addColorStop(0.86, "#2b2520");
+    gradient.addColorStop(1, "#050608");
     context.fillStyle = gradient;
     context.fillRect(0, 0, 4, 96);
 
@@ -89,7 +60,7 @@ function SkyEnvironment() {
     texture.colorSpace = THREE.SRGBColorSpace;
 
     target.environment = texture;
-    target.environmentIntensity = 0.35;
+    target.environmentIntensity = 0.5;
 
     return () => {
       target.environment = null;
@@ -100,16 +71,16 @@ function SkyEnvironment() {
   return null;
 }
 
-function CitySilhouette() {
-  // Far skyline, placed by index so it never changes between loads.
+function CitySilhouette({ progress }: { progress: RefObject<number> }) {
+  // Far skyline behind the building, placed by index so it never changes.
   const blocks = useMemo(
     () =>
       Array.from({ length: CITY_COUNT }, (_, i) => {
-        const angle = (i / CITY_COUNT) * Math.PI * 2 + 0.35;
-        const radius = 30 + ((i * 7) % 11) * 2.1;
-        const width = 2 + ((i * 3) % 4) * 0.9;
-        const depth = 2 + ((i * 5) % 3) * 1.1;
-        const height = 2 + ((i * 11) % 13) * 0.55;
+        const angle = 3.1 + (i / (CITY_COUNT - 1)) * 2.6;
+        const radius = 38 + ((i * 7) % 9) * 2.8;
+        const width = 1.6 + ((i * 3) % 4) * 0.45;
+        const depth = 1.6 + ((i * 5) % 3) * 0.5;
+        const height = 2 + ((i * 13) % 11) * 0.5;
 
         return {
           key: `city-${i}`,
@@ -123,19 +94,60 @@ function CitySilhouette() {
     []
   );
 
+  const materials = useMemo(
+    () =>
+      blocks.map(() =>
+        new THREE.MeshStandardMaterial({
+          color: CITY_COLOR,
+          metalness: 0.1,
+          roughness: 0.9,
+          transparent: true,
+          opacity: 0,
+        })
+      ),
+    [blocks]
+  );
+
+  const materialsRef = useRef<THREE.MeshStandardMaterial[] | null>(null);
+
+  useEffect(() => {
+    materialsRef.current = materials;
+    return () => {
+      materials.forEach((material) => material.dispose());
+      materialsRef.current = null;
+    };
+  }, [materials]);
+
+  useFrame(() => {
+    const fade = smoothstep(0, FADE_END, progress.current ?? 0);
+    materialsRef.current?.forEach((material) => {
+      material.opacity = fade;
+    });
+  });
+
   return (
     <group name="city">
-      {blocks.map((block) => (
-        <mesh key={block.key} position={[block.x, block.height / 2, block.z]}>
-          <boxGeometry args={[block.width, block.height, block.depth]} />
-          <meshStandardMaterial color="#14121a" metalness={0.1} roughness={0.9} />
+      {blocks.map((block, index) => (
+        <mesh
+          key={block.key}
+          position={[block.x, (block.height - 6) / 2, block.z]}
+          material={materials[index]}
+        >
+          {/* The block runs below the horizon, so its base never shows. */}
+          <boxGeometry args={[block.width, block.height + 6, block.depth]} />
         </mesh>
       ))}
     </group>
   );
 }
 
-function CameraRig({ progress }: { progress: RefObject<number> }) {
+function CameraRig({
+  progress,
+  reducedMotion,
+}: {
+  progress: RefObject<number>;
+  reducedMotion: boolean;
+}) {
   const camera = useThree((state) => state.camera);
   const size = useThree((state) => state.size);
   const narrowRef = useRef(false);
@@ -154,6 +166,7 @@ function CameraRig({ progress }: { progress: RefObject<number> }) {
   useFrame(() => {
     const p = progress.current ?? 0;
     const state = cameraState(p);
+    const angle = reducedMotion ? 1.2 : state.angle;
 
     // On narrow screens the horizontal field is small, so pull back to fit.
     const aspect = size.width / Math.max(size.height, 1);
@@ -165,9 +178,9 @@ function CameraRig({ progress }: { progress: RefObject<number> }) {
     );
 
     camera.position.set(
-      Math.cos(state.angle) * distance,
+      Math.cos(angle) * distance,
       state.height,
-      Math.sin(state.angle) * distance
+      Math.sin(angle) * distance
     );
     camera.lookAt(0, state.lookAtY, 0);
   });
@@ -187,7 +200,11 @@ export default function BuildingScene({
     <Canvas
       dpr={[1, 1.75]}
       frameloop={paused ? "demand" : "always"}
-      gl={{ antialias: true, powerPreference: "high-performance" }}
+      gl={{
+        antialias: true,
+        alpha: true,
+        powerPreference: "high-performance",
+      }}
       camera={{
         position: [
           Math.cos(initial.angle) * initial.distance,
@@ -199,30 +216,18 @@ export default function BuildingScene({
         far: 200,
       }}
     >
-      {/* Sky dome */}
-      <mesh name="sky">
-        <sphereGeometry args={[90, 24, 12]} />
-        <shaderMaterial
-          vertexShader={SKY_VERTEX}
-          fragmentShader={SKY_FRAGMENT}
-          side={THREE.BackSide}
-          depthWrite={false}
-          toneMapped={false}
-        />
-      </mesh>
+      <fog attach="fog" args={[SKY_DARK, 28, 70]} />
 
-      <fog attach="fog" args={["#6b5a6e", 30, 80]} />
-
-      <CameraRig progress={progressRef} />
+      <CameraRig progress={progressRef} reducedMotion={reducedMotion} />
       <SkyEnvironment />
 
-      <ambientLight color="#6e7a92" intensity={0.45} />
-      <directionalLight color="#ffb37a" intensity={1.1} position={[12, 9, 10]} />
-      <directionalLight color="#7aa6ff" intensity={0.35} position={[-12, 7, -8]} />
+      <ambientLight color="#9aa6bd" intensity={0.65} />
+      <directionalLight color="#fff2e4" intensity={1.3} position={[14, 16, 12]} />
+      <directionalLight color="#8fb0d8" intensity={0.4} position={[-12, 8, -10]} />
 
-      <CitySilhouette />
+      <CitySilhouette progress={progressRef} />
 
-      <Building floors={floors} progress={progressRef} reducedMotion={reducedMotion} />
+      <Building floors={floors} progress={progressRef} />
     </Canvas>
   );
 }
