@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import type { Floor } from "@/lib/project";
 import { useHoveredLevel, useSelectedLevel } from "./floor-selection";
 
@@ -70,19 +72,16 @@ function FloorDetails({ floor }: { floor: Floor }) {
         ))}
       </ul>
 
-      <button
-        type="button"
-        aria-disabled="true"
-        disabled
-        className="mt-5 w-full rounded-full border px-4 py-2 text-xs tracking-wide"
+      <Link
+        href={`/floors/${floor.level}`}
+        className="mt-5 block w-full rounded-full border px-4 py-2 text-center text-xs tracking-wide transition-colors hover:border-white/40 hover:text-[#f2f3f5]"
         style={{
-          borderColor: "rgba(255, 255, 255, 0.18)",
+          borderColor: "rgba(255, 255, 255, 0.22)",
           color: SECONDARY,
-          cursor: "not-allowed",
         }}
       >
-        Plan coming soon
-      </button>
+        View floor plan
+      </Link>
     </div>
   );
 }

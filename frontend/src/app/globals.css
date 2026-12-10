@@ -25,6 +25,12 @@ body {
   font-family: Arial, Helvetica, sans-serif;
 }
 
+/* Floor plan rooms highlight on hover, CSS only. */
+.fp-room:hover .fp-shape {
+  stroke: #5ec8ff;
+  stroke-width: 1.1;
+}
+
 .floor-picker-item:focus {
   outline: 2px solid #5ec8ff;
   outline-offset: 2px;
