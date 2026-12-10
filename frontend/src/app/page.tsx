@@ -1,5 +1,4 @@
 import HeroScroll from "@/components/hero/HeroScroll";
-import VideoHero from "@/components/hero/VideoHero";
 import project from "@/lib/project";
 
 async function getCurrentYear() {
@@ -32,16 +31,7 @@ export default async function Home() {
       </header>
 
       <main id="top" className="flex-1">
-        <VideoHero project={project} />
-
-        <section id="building" className="scroll-mt-16 border-t border-neutral-800">
-          <div className="mx-auto w-full max-w-5xl px-6 py-12">
-            <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-              Explore the building in 3D
-            </h2>
-          </div>
-          <HeroScroll project={project} />
-        </section>
+        <HeroScroll project={project} />
 
         <section id="about" className="scroll-mt-16 border-t border-neutral-800">
           <div className="mx-auto w-full max-w-5xl px-6 py-20">
