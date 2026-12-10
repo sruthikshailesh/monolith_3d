@@ -169,13 +169,13 @@ export default function HeroScroll({ project }: HeroScrollProps) {
           }}
         />
 
-        {/* Soft glow that separates the tower from the background. */}
+        {/* Dusk glow behind the upper half of the tower. */}
         <div
           aria-hidden
           className="pointer-events-none absolute inset-0 z-0"
           style={{
             background:
-              "radial-gradient(circle at 50% 46%, rgba(30, 36, 48, 0.3) 0%, rgba(30, 36, 48, 0) 55%)",
+              "radial-gradient(circle at 50% 38%, rgba(58, 46, 40, 0.2) 0%, rgba(58, 46, 40, 0) 55%)",
           }}
         />
 

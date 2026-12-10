@@ -84,9 +84,20 @@ export default async function Home() {
         </section>
       </main>
 
-      <footer className="border-t border-neutral-800">
-        <div className="mx-auto flex w-full max-w-5xl flex-col gap-2 px-6 py-8 text-sm text-neutral-400 sm:flex-row sm:items-center sm:justify-between">
-          <span>{project.name}</span>
+      <footer
+        className="border-t"
+        style={{
+          background: "rgba(14, 16, 22, 0.55)",
+          backdropFilter: "blur(18px)",
+          WebkitBackdropFilter: "blur(18px)",
+          borderTopColor: "rgba(255, 255, 255, 0.12)",
+        }}
+      >
+        <div
+          className="mx-auto flex w-full max-w-5xl flex-col gap-2 px-6 py-8 text-sm sm:flex-row sm:items-center sm:justify-between"
+          style={{ color: "#8a94a6" }}
+        >
+          <span style={{ color: "#f2f3f5" }}>{project.name}</span>
           <span>{year}</span>
         </div>
       </footer>

@@ -177,9 +177,9 @@ export default function BuildingScene({
 
       <CameraRig progress={progressRef} reducedMotion={reducedMotion} />
 
-      <ambientLight color="#8a94a6" intensity={0.35} />
-      <directionalLight color="#ffffff" intensity={0.9} position={[-10, 16, 10]} />
-      <directionalLight color="#7fb4e0" intensity={0.6} position={[12, 9, -14]} />
+      <hemisphereLight args={["#7d8aa0", "#0a0b0e", 0.5]} />
+      <directionalLight color="#ffd9a8" intensity={1} position={[12, 14, 10]} />
+      <directionalLight color="#7fb4e0" intensity={0.35} position={[-12, 8, 4]} />
 
       <CitySilhouette progress={progressRef} />
 

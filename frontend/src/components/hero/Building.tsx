@@ -8,46 +8,44 @@ import * as THREE from "three";
 
 import type { Floor } from "@/lib/project";
 import {
+  BAY_GAP,
+  BAY_PITCH,
+  BAY_WIDTH,
+  BODY_DEPTH,
+  FLOOR_HEIGHT,
+  PODIUM_HEIGHT,
+  RECESS_DEPTH,
+  SLAB_THICKNESS,
+  apartmentLayout,
+  floorDepth,
+  floorWidth,
+  floorY,
+  podiumDepth,
+  podiumWidth,
+  revealAmount,
+} from "./building-geometry";
+import {
   getHoveredLevel,
   getSelectedLevel,
   setHoveredLevel,
   toggleSelectedLevel,
 } from "./floor-selection";
-import {
-  BAY_GAP,
-  BAY_PITCH,
-  BAY_WIDTH,
-  BASE_DEPTH,
-  FLOOR_HEIGHT,
-  PLINTH_HEIGHT,
-  PLINTH_MARGIN,
-  SLAB_THICKNESS,
-  apartmentLayout,
-  balconyDepth,
-  floorDepth,
-  floorWidth,
-  floorY,
-  revealAmount,
-  smoothstep,
-} from "./building-geometry";
 
-// Four facade colors plus the planting tone.
-const BODY = "#d6d2cb";
-const SLAB = "#9c9890";
-const BALCONY = "#e8e4dd";
-const GLASS = "#1a2029";
-const METAL = "#2a2d33";
+const WALL = "#a39d95";
+const SLAB = "#8e8880";
+const SOFFIT = "#2b2b2e";
+const WOOD = "#8c6239";
+const GLASS = "#1c2630";
+const RAILING = "#bfd6dc";
+const PLANTER = "#2f4a36";
+const PLANTING = "#3f6b4a";
 const GOLD = "#d8b070";
-const PLANT = "#24402f";
-
-const WARM = "#ffd39a";
+const LOBBY_LIGHT = "#ffd9a0";
+const WARM = "#ffcf8a";
 const COOL = "#7fb4e0";
 const DARK_WINDOW = "#14181e";
-const ACCENT = "#5ec8ff";
 
-const FADE_END = 0.25;
-// How deep the glazing sits behind the body face.
-const RECESS = 0.55;
+const ACCENT = "#5ec8ff";
 
 type ProgressRef = RefObject<number>;
 
@@ -61,18 +59,20 @@ type FloorBlockProps = {
   progress: ProgressRef;
 };
 
-type FloorMaterials = {
-  body: THREE.MeshStandardMaterial;
+type Palette = {
+  wall: THREE.MeshStandardMaterial;
   slab: THREE.MeshStandardMaterial;
-  balcony: THREE.MeshStandardMaterial;
-  rail: THREE.MeshStandardMaterial;
+  soffit: THREE.MeshStandardMaterial;
+  wood: THREE.MeshStandardMaterial;
+  railing: THREE.MeshStandardMaterial;
+  planter: THREE.MeshStandardMaterial;
+  planting: THREE.MeshStandardMaterial;
   gold: THREE.MeshStandardMaterial;
-  plant: THREE.MeshStandardMaterial;
-  glass: THREE.MeshStandardMaterial[];
-  lobby: THREE.MeshStandardMaterial | null;
+  unitGlass: THREE.MeshStandardMaterial[];
+  sideGlass: THREE.MeshStandardMaterial;
 };
 
-function standard(
+function surface(
   color: string,
   extra: THREE.MeshStandardMaterialParameters = {}
 ): THREE.MeshStandardMaterial {
@@ -84,15 +84,19 @@ function standard(
   });
 }
 
-function disposeSet(set: FloorMaterials) {
-  set.body.dispose();
-  set.slab.dispose();
-  set.balcony.dispose();
-  set.rail.dispose();
-  set.gold.dispose();
-  set.plant.dispose();
-  set.glass.forEach((material) => material.dispose());
-  set.lobby?.dispose();
+function paletteMaterials(set: Palette): THREE.MeshStandardMaterial[] {
+  return [
+    set.wall,
+    set.slab,
+    set.soffit,
+    set.wood,
+    set.railing,
+    set.planter,
+    set.planting,
+    set.gold,
+    set.sideGlass,
+    ...set.unitGlass,
+  ];
 }
 
 // One shared frame pointer, so moving between meshes of the same floor does
@@ -119,107 +123,88 @@ function leaveFloor(level: number) {
   });
 }
 
-/** The two bays that carry the ground-floor lobby. */
-function lobbyBays(count: number): number[] {
-  if (count < 2) return [];
-  const start = Math.max(0, Math.floor((count - 2) / 2));
-  return [start, start + 1];
-}
-
 function FloorBlock({ floor, progress }: FloorBlockProps) {
   const width = floorWidth(floor);
   const depth = floorDepth(floor.level);
   const baseY = floorY(floor.level);
   const bodyHeight = FLOOR_HEIGHT - SLAB_THICKNESS;
-  const isPenthouse = floor.level === 5;
-  const isGround = floor.level === 1;
-
   const frontZ = depth / 2;
-  const glassZ = frontZ - 0.2;
-  const glassWidth = BAY_WIDTH * 0.85;
-  const glassHeight = FLOOR_HEIGHT * 0.7;
-  const glassY = baseY + FLOOR_HEIGHT / 2;
-  const bandY = baseY + SLAB_THICKNESS;
-
-  const deckDepth = balconyDepth(floor.level);
-  const deckWidth = BAY_WIDTH * 0.9;
-  const deckY = baseY + SLAB_THICKNESS + 0.04;
-  const deckZ = frontZ - 0.02 + deckDepth / 2;
-  const deckTopY = baseY + SLAB_THICKNESS + 0.08;
-  const railZ = deckZ + deckDepth / 2 - 0.0125;
-
+  const bodyFrontZ = frontZ - RECESS_DEPTH;
+  const slabY = baseY + bodyHeight + SLAB_THICKNESS / 2;
+  const bodyY = baseY + bodyHeight / 2;
+  const isPenthouse = floor.level === 5;
   const bays = useMemo(() => apartmentLayout(floor), [floor]);
-  const lobby = useMemo(
-    () => (isGround ? lobbyBays(bays.length) : []),
-    [isGround, bays.length]
-  );
 
-  const { materials, intensities } = useMemo(() => {
-    const glass: THREE.MeshStandardMaterial[] = [];
+  const { palette, intensities, sideStrength } = useMemo(() => {
     const strengths: number[] = [];
 
-    bays.forEach((bay, index) => {
+    const unitGlass = bays.map((bay, index) => {
       const warm = bay.available && (index + floor.level) % 3 === 0;
-      const emissive = isPenthouse
+      const color = isPenthouse
         ? GOLD
         : !bay.available
           ? DARK_WINDOW
           : warm
             ? WARM
             : COOL;
-      const strength = isPenthouse ? 1.1 : !bay.available ? 0.04 : warm ? 0.9 : 0.25;
-
-      glass.push(
-        standard(GLASS, {
-          roughness: 0.1,
-          metalness: 0.5,
-          emissive: new THREE.Color(emissive),
-          emissiveIntensity: 0,
-        })
-      );
+      const strength = isPenthouse ? 1.1 : !bay.available ? 0.03 : warm ? 0.9 : 0.25;
       strengths.push(strength);
+
+      return surface(GLASS, {
+        roughness: 0.08,
+        metalness: 0.4,
+        emissive: new THREE.Color(color),
+        emissiveIntensity: 0,
+      });
     });
 
-    const set: FloorMaterials = {
-      body: standard(BODY, { roughness: 0.7, metalness: 0.05 }),
-      slab: standard(SLAB, { roughness: 0.65, metalness: 0.1 }),
-      balcony: standard(BALCONY, { roughness: 0.6, metalness: 0.05 }),
-      rail: standard(METAL, { roughness: 0.3, metalness: 0.6 }),
-      gold: standard(GOLD, {
+    // Side windows alternate warm and cool by floor, never all warm.
+    const sideWarm = floor.level % 2 === 0;
+    const strength = sideWarm ? 0.9 : 0.25;
+
+    const set: Palette = {
+      wall: surface(WALL, { roughness: 0.85, metalness: 0.02 }),
+      slab: surface(SLAB, { roughness: 0.8, metalness: 0.02 }),
+      soffit: surface(SOFFIT, { roughness: 0.9, metalness: 0.02 }),
+      wood: surface(WOOD, { roughness: 0.7, metalness: 0.02 }),
+      railing: surface(RAILING, { roughness: 0.1, metalness: 0.1 }),
+      planter: surface(PLANTER, { roughness: 0.85, metalness: 0.02 }),
+      planting: surface(PLANTING, { roughness: 0.9, metalness: 0.02 }),
+      gold: surface(GOLD, {
         roughness: 0.35,
         metalness: 0.6,
         emissive: new THREE.Color(GOLD),
-        emissiveIntensity: 0.2,
+        emissiveIntensity: 0,
       }),
-      plant: standard(PLANT, { roughness: 0.9, metalness: 0.05 }),
-      glass,
-      lobby: isGround
-        ? standard(GLASS, {
-            roughness: 0.12,
-            metalness: 0.45,
-            emissive: new THREE.Color(WARM),
-            emissiveIntensity: 0,
-          })
-        : null,
+      unitGlass,
+      sideGlass: surface(GLASS, {
+        roughness: 0.08,
+        metalness: 0.4,
+        emissive: new THREE.Color(sideWarm ? WARM : COOL),
+        emissiveIntensity: 0,
+      }),
     };
 
-    return { materials: set, intensities: strengths };
-  }, [bays, isGround, isPenthouse, floor.level]);
+    return { palette: set, intensities: strengths, sideStrength: strength };
+  }, [bays, floor.level, isPenthouse]);
 
-  const materialsRef = useRef<FloorMaterials | null>(null);
+  const paletteRef = useRef<Palette | null>(null);
 
   useEffect(() => {
-    materialsRef.current = materials;
+    paletteRef.current = palette;
     return () => {
-      disposeSet(materials);
-      materialsRef.current = null;
+      paletteMaterials(palette).forEach((material) => material.dispose());
+      paletteRef.current = null;
     };
-  }, [materials]);
+  }, [palette]);
 
-  // Outline of the floor volume. It is only visible on hover or selection.
+  // Floor outline, shown on hover and selection.
   const outline = useMemo(() => {
-    // A hair larger than the massing, so the line is not hidden inside it.
-    const box = new THREE.BoxGeometry(width + 0.06, FLOOR_HEIGHT + 0.02, depth + 0.06);
+    const box = new THREE.BoxGeometry(
+      width + 0.8,
+      FLOOR_HEIGHT + 0.02,
+      depth + 0.6
+    );
     const geometry = new THREE.EdgesGeometry(box);
     box.dispose();
 
@@ -246,39 +231,39 @@ function FloorBlock({ floor, progress }: FloorBlockProps) {
 
   useFrame(() => {
     const p = progress.current ?? 0;
-    const fade = smoothstep(0, FADE_END, p);
     const reveal = revealAmount(floor.level, p);
     const selected = getSelectedLevel();
     const hovered = getHoveredLevel();
     const isSelected = selected === floor.level;
     const isDimmed = selected !== null && !isSelected;
-    const set = materialsRef.current;
+    const set = paletteRef.current;
     if (!set) return;
 
-    set.body.opacity = fade;
-    set.slab.opacity = fade;
-    set.balcony.opacity = fade;
-    // The railing panel is a dark glass sheet, so it does not block the bay.
-    set.rail.opacity = fade * 0.6;
-    set.gold.opacity = fade;
-    set.plant.opacity = fade;
+    set.wall.opacity = reveal;
+    set.slab.opacity = reveal;
+    set.soffit.opacity = reveal;
+    set.wood.opacity = reveal;
+    set.planter.opacity = reveal;
+    set.planting.opacity = reveal;
+    set.gold.opacity = reveal;
+    set.gold.emissiveIntensity = reveal * 0.2;
+    // The railing panel is tinted glass, so it stays mostly clear.
+    set.railing.opacity = reveal * 0.22;
 
     // Selection multiplies the reveal, it never replaces it.
     const boost = isSelected ? 1.4 : isDimmed ? 0.35 : 1;
 
-    set.glass.forEach((material, index) => {
-      material.opacity = fade;
+    set.unitGlass.forEach((material, index) => {
+      material.opacity = reveal;
       material.emissiveIntensity = reveal * (intensities[index] ?? 0) * boost;
     });
 
-    if (set.lobby) {
-      set.lobby.opacity = fade;
-      set.lobby.emissiveIntensity = reveal * 0.5;
-    }
+    set.sideGlass.opacity = reveal;
+    set.sideGlass.emissiveIntensity = reveal * sideStrength;
 
     const line = outlineRef.current;
     if (line) {
-      line.opacity = fade * (isSelected ? 1 : hovered === floor.level ? 0.8 : 0);
+      line.opacity = reveal * (isSelected ? 1 : hovered === floor.level ? 0.8 : 0);
     }
   });
 
@@ -297,45 +282,49 @@ function FloorBlock({ floor, progress }: FloorBlockProps) {
     toggleSelectedLevel(floor.level);
   };
 
-  // One pier and one fin on every bay boundary.
   const boundaries = useMemo(
     () =>
       Array.from(
         { length: bays.length + 1 },
-        (_, index) => -width / 2 + index * BAY_PITCH
+        (_, index) => -width / 2 + 0.4 + index * BAY_PITCH
       ),
     [bays.length, width]
   );
 
-  const lobbyGlow = materials.lobby;
-  const lobbySpan =
-    lobby.length === 2
-      ? {
-          x: (bays[lobby[0]].x + bays[lobby[1]].x) / 2,
-          width: 2 * BAY_PITCH - BAY_GAP + 0.2,
-        }
-      : null;
+  const screenWidth = BAY_WIDTH * 0.8;
+  const slatStep = screenWidth / 7;
+  const screenHeight = bodyHeight * 0.8;
+
+  const roofY = baseY + FLOOR_HEIGHT;
+  const roofHalfW = (width + 0.8) / 2;
+  const roofHalfD = (depth + 0.6) / 2;
+  const pergolaZ = [depth / 2 - 0.9, depth / 2 - 0.55, depth / 2 - 0.2];
 
   return (
     <group name={`floor-${floor.level}`}>
-      {/* Slab */}
-      <mesh position={[0, baseY + SLAB_THICKNESS / 2, 0]}>
-        <boxGeometry args={[width, SLAB_THICKNESS, depth]} />
-        <primitive object={materials.slab} attach="material" />
+      {/* Cantilever slab at the top of the floor */}
+      <mesh position={[0, slabY, 0]}>
+        <boxGeometry args={[width + 0.8, SLAB_THICKNESS, depth + 0.6]} />
+        <primitive object={palette.slab} attach="material" />
       </mesh>
 
-      {/* Solid core behind the facade, so the frame has a back */}
+      {/* Dark soffit under the cantilever */}
+      <mesh position={[0, slabY - SLAB_THICKNESS / 2 - 0.02, 0]}>
+        <boxGeometry args={[width + 0.7, 0.04, depth + 0.5]} />
+        <primitive object={palette.soffit} attach="material" />
+      </mesh>
+
+      {/* Concrete body, set back by the recess depth */}
       <mesh
-        position={[0, baseY + SLAB_THICKNESS + bodyHeight / 2, -RECESS / 2]}
+        position={[0, bodyY, -RECESS_DEPTH / 2]}
         onPointerOver={handlePointerOver}
         onPointerOut={handlePointerOut}
         onClick={handleClick}
       >
-        <boxGeometry args={[width - 0.04, bodyHeight, depth - RECESS]} />
-        <primitive object={materials.body} attach="material" />
+        <boxGeometry args={[width, bodyHeight, depth - RECESS_DEPTH]} />
+        <primitive object={palette.wall} attach="material" />
       </mesh>
 
-      {/* Floor outline, shown on hover and selection */}
       <lineSegments
         geometry={outline.geometry}
         material={outline.material}
@@ -343,160 +332,147 @@ function FloorBlock({ floor, progress }: FloorBlockProps) {
         renderOrder={2}
       />
 
-      {/* Glass bays, set 0.2 behind the body face */}
-      {bays.map((bay, index) =>
-        lobby.includes(index) ? null : (
+      {bays.map((bay) => {
+        const isScreenBay = bay.bayIndex % 2 === 0;
+
+        return (
           <group key={bay.id} name={`bay-${bay.id}`}>
+            {/* Dark back of the recess */}
+            <mesh position={[bay.x, bodyY, bodyFrontZ + 0.02]}>
+              <boxGeometry args={[BAY_WIDTH, bodyHeight - 0.1, 0.04]} />
+              <primitive object={palette.soffit} attach="material" />
+            </mesh>
+
+            {/* Unit glass, behind the screen or the railing */}
             <mesh
-              position={[bay.x, glassY, glassZ]}
+              position={[bay.x, baseY + FLOOR_HEIGHT * 0.5, bodyFrontZ + 0.1]}
               onPointerOver={handlePointerOver}
               onPointerOut={handlePointerOut}
               onClick={handleClick}
             >
-              <boxGeometry args={[glassWidth, glassHeight, 0.06]} />
-              <primitive object={materials.glass[index]} attach="material" />
+              <boxGeometry
+                args={[BAY_WIDTH * 0.85, FLOOR_HEIGHT * 0.65, 0.04]}
+              />
+              <primitive object={palette.unitGlass[bay.bayIndex]} attach="material" />
             </mesh>
 
-            {/* Mullions at the bay edges, flush with the recess */}
-            {[-1, 1].map((side) => (
-              <mesh
-                key={side}
-                position={[bay.x + side * (bay.width / 2), glassY, glassZ + 0.02]}
-              >
-                <boxGeometry args={[0.03, glassHeight, 0.05]} />
-                <primitive object={materials.rail} attach="material" />
-              </mesh>
-            ))}
+            {isScreenBay ? (
+              // Vertical wood slat screen
+              Array.from({ length: 8 }, (_, slat) => (
+                <mesh
+                  key={`slat-${slat}`}
+                  position={[
+                    bay.x - screenWidth / 2 + slat * slatStep,
+                    baseY + bodyHeight / 2,
+                    frontZ - 0.12,
+                  ]}
+                >
+                  <boxGeometry args={[0.05, screenHeight, 0.12]} />
+                  <primitive object={palette.wood} attach="material" />
+                </mesh>
+              ))
+            ) : (
+              // Glass balcony: railing, planter and planting
+              <>
+                <mesh position={[bay.x, baseY + 0.25, frontZ - 0.08]}>
+                  <boxGeometry args={[BAY_WIDTH * 0.9, 0.5, 0.03]} />
+                  <primitive object={palette.railing} attach="material" />
+                </mesh>
 
-            {/* Balcony, aligned to the bay */}
-            <mesh position={[bay.x, deckY, deckZ]}>
-              <boxGeometry args={[deckWidth, 0.08, deckDepth]} />
-              <primitive object={materials.balcony} attach="material" />
-            </mesh>
+                <mesh position={[bay.x, baseY + 0.11, frontZ - 0.34]}>
+                  <boxGeometry args={[BAY_WIDTH * 0.9, 0.22, 0.28]} />
+                  <primitive object={palette.planter} attach="material" />
+                </mesh>
 
-            {/* Railing: one front bar and two corner posts */}
-            <mesh position={[bay.x, deckTopY + 0.21, railZ]}>
-              <boxGeometry args={[deckWidth, 0.42, 0.025]} />
-              <primitive object={materials.rail} attach="material" />
-            </mesh>
-            {[-1, 1].map((side) => (
-              <mesh
-                key={`post-${side}`}
-                position={[bay.x + side * (deckWidth / 2 - 0.0125), deckTopY + 0.21, railZ]}
-              >
-                <boxGeometry args={[0.025, 0.42, 0.025]} />
-                <primitive object={materials.rail} attach="material" />
-              </mesh>
-            ))}
+                {[-0.26, 0, 0.26].map((offset) => (
+                  <mesh
+                    key={`plant-${offset}`}
+                    position={[bay.x + offset, baseY + 0.28, frontZ - 0.34]}
+                  >
+                    <boxGeometry args={[0.22, 0.12, 0.22]} />
+                    <primitive object={palette.planting} attach="material" />
+                  </mesh>
+                ))}
+
+                {isPenthouse ? (
+                  <mesh position={[bay.x, baseY + 0.51, frontZ - 0.08]}>
+                    <boxGeometry args={[BAY_WIDTH * 0.9, 0.03, 0.03]} />
+                    <primitive object={palette.gold} attach="material" />
+                  </mesh>
+                ) : null}
+              </>
+            )}
           </group>
-        )
-      )}
+        );
+      })}
 
-      {/* Piers between the bays, full body depth */}
+      {/* Concrete columns between the recessed bays */}
       {boundaries.map((x, index) => (
         <mesh
-          key={`pier-${index}`}
-          position={[x, baseY + SLAB_THICKNESS + bodyHeight / 2, -RECESS / 2]}
+          key={`column-${index}`}
+          position={[x, bodyY, frontZ - RECESS_DEPTH / 2]}
         >
-          <boxGeometry args={[BAY_GAP, bodyHeight, RECESS]} />
-          <primitive object={materials.body} attach="material" />
+          <boxGeometry args={[BAY_GAP, bodyHeight, RECESS_DEPTH]} />
+          <primitive object={palette.wall} attach="material" />
         </mesh>
       ))}
 
-      {/* Sill and head bands that frame the glazing */}
-      <mesh position={[0, bandY + 0.04, -RECESS / 2]}>
-        <boxGeometry args={[width, 0.08, RECESS]} />
-        <primitive object={materials.body} attach="material" />
-      </mesh>
-      <mesh position={[0, bandY + bodyHeight - 0.04, -RECESS / 2]}>
-        <boxGeometry args={[width, 0.08, RECESS]} />
-        <primitive object={materials.body} attach="material" />
-      </mesh>
-
-      {/* Fins on every bay boundary, protruding from the body face */}
-      {boundaries.map((x, index) => (
+      {/* Vertical window openings on both side walls */}
+      {[-1, 1].map((side) => (
         <mesh
-          key={`fin-${index}`}
-          position={[x, baseY + FLOOR_HEIGHT / 2, frontZ + 0.17]}
+          key={`side-window-${side}`}
+          position={[side * (width / 2 - 0.01), baseY + FLOOR_HEIGHT * 0.5, 0]}
+          rotation={[0, (side * Math.PI) / 2, 0]}
         >
-          <boxGeometry args={[0.06, FLOOR_HEIGHT, 0.4]} />
-          <primitive object={materials.slab} attach="material" />
+          <boxGeometry args={[0.5, 0.9, 0.06]} />
+          <primitive object={palette.sideGlass} attach="material" />
         </mesh>
       ))}
-
-      {/* Spandrel band at the top of the floor */}
-      <mesh position={[0, baseY + FLOOR_HEIGHT - 0.025, frontZ + 0.03]}>
-        <boxGeometry args={[width, 0.05, 0.06]} />
-        <primitive object={materials.slab} attach="material" />
-      </mesh>
-
-      {/* Lobby: centered glass over the middle two bays, recessed 0.3 */}
-      {lobbyGlow && lobbySpan ? (
-        <mesh position={[lobbySpan.x, glassY, frontZ - RECESS + 0.05]}>
-          <boxGeometry args={[lobbySpan.width, glassHeight + 0.14, 0.06]} />
-          <primitive object={lobbyGlow} attach="material" />
-        </mesh>
-      ) : null}
-
-      {/* Canopy above the lobby, at the floor spandrel height */}
-      {lobbySpan ? (
-        <mesh position={[lobbySpan.x, baseY + FLOOR_HEIGHT - 0.025, frontZ + 0.35]}>
-          <boxGeometry args={[lobbySpan.width + 0.4, 0.08, 0.9]} />
-          <primitive object={materials.balcony} attach="material" />
-        </mesh>
-      ) : null}
 
       {isPenthouse ? (
         <>
           {/* Parapet around the roof edge */}
-          <mesh position={[0, baseY + FLOOR_HEIGHT + 0.1, depth / 2 - 0.04]}>
-            <boxGeometry args={[width, 0.2, 0.08]} />
-            <primitive object={materials.body} attach="material" />
+          <mesh position={[0, roofY + 0.125, roofHalfD - 0.05]}>
+            <boxGeometry args={[width + 0.8, 0.25, 0.1]} />
+            <primitive object={palette.wall} attach="material" />
           </mesh>
-          <mesh position={[0, baseY + FLOOR_HEIGHT + 0.1, -depth / 2 + 0.04]}>
-            <boxGeometry args={[width, 0.2, 0.08]} />
-            <primitive object={materials.body} attach="material" />
+          <mesh position={[0, roofY + 0.125, -roofHalfD + 0.05]}>
+            <boxGeometry args={[width + 0.8, 0.25, 0.1]} />
+            <primitive object={palette.wall} attach="material" />
           </mesh>
           {[-1, 1].map((side) => (
             <mesh
               key={`parapet-${side}`}
-              position={[side * (width / 2 - 0.04), baseY + FLOOR_HEIGHT + 0.1, 0]}
+              position={[side * (roofHalfW - 0.05), roofY + 0.125, 0]}
             >
-              <boxGeometry args={[0.08, 0.2, depth]} />
-              <primitive object={materials.body} attach="material" />
+              <boxGeometry args={[0.1, 0.25, depth + 0.6]} />
+              <primitive object={palette.wall} attach="material" />
             </mesh>
           ))}
 
-          {/* Crown, one bay narrower on each side and 0.9 shallower */}
-          <mesh position={[0, baseY + FLOOR_HEIGHT + 0.25, 0]}>
-            <boxGeometry args={[width - 2 * BAY_PITCH, 0.5, depth - 0.9]} />
-            <primitive object={materials.balcony} attach="material" />
+          {/* Rooftop planter at the roof edge */}
+          <mesh position={[-1.2, roofY + 0.2, roofHalfD - 0.6]}>
+            <boxGeometry args={[1.6, 0.4, 1.0]} />
+            <primitive object={palette.planter} attach="material" />
           </mesh>
-          <mesh position={[0, baseY + FLOOR_HEIGHT + 0.52, 0]}>
-            <boxGeometry args={[width - 2 * BAY_PITCH, 0.04, depth - 0.9]} />
-            <primitive object={materials.gold} attach="material" />
+          <mesh position={[-1.2, roofY + 0.46, roofHalfD - 0.6]}>
+            <boxGeometry args={[1.4, 0.12, 0.8]} />
+            <primitive object={palette.planting} attach="material" />
           </mesh>
 
-          {/* Rooftop terrace on the front strip: one planted bed and a pergola */}
-          <mesh position={[0, baseY + FLOOR_HEIGHT + 0.1, depth / 2 - 0.22]}>
-            <boxGeometry args={[1.2, 0.2, 0.28]} />
-            <primitive object={materials.plant} attach="material" />
-          </mesh>
-          {[-0.85, 0.85].flatMap((x) =>
-            [depth / 2 - 0.35, depth / 2 - 0.05].map((z) => (
-              <mesh
-                key={`pergola-post-${x}-${z}`}
-                position={[x, baseY + FLOOR_HEIGHT + 0.45, z]}
-              >
+          {/* Small pergola: 4 posts and 3 beams */}
+          {[-0.4, 1.4].flatMap((x) =>
+            [depth / 2 - 0.9, depth / 2 - 0.2].map((z) => (
+              <mesh key={`post-${x}-${z}`} position={[x, roofY + 0.45, z]}>
                 <boxGeometry args={[0.05, 0.9, 0.05]} />
-                <primitive object={materials.rail} attach="material" />
+                <primitive object={palette.soffit} attach="material" />
               </mesh>
             ))
           )}
-          {[depth / 2 - 0.35, depth / 2 - 0.2, depth / 2 - 0.05].map((z) => (
-            <mesh key={`pergola-beam-${z}`} position={[0, baseY + FLOOR_HEIGHT + 0.9, z]}>
-              <boxGeometry args={[1.75, 0.04, 0.04]} />
-              <primitive object={materials.rail} attach="material" />
+          {pergolaZ.map((z) => (
+            <mesh key={`beam-${z}`} position={[0.5, roofY + 0.9, z]}>
+              <boxGeometry args={[1.9, 0.04, 0.04]} />
+              <primitive object={palette.soffit} attach="material" />
             </mesh>
           ))}
         </>
@@ -505,44 +481,234 @@ function FloorBlock({ floor, progress }: FloorBlockProps) {
   );
 }
 
-type GroundMaterials = {
-  plinth: THREE.MeshStandardMaterial;
-  plant: THREE.MeshStandardMaterial;
+type PodiumPalette = {
+  wall: THREE.MeshStandardMaterial;
+  slab: THREE.MeshStandardMaterial;
+  wood: THREE.MeshStandardMaterial;
+  planter: THREE.MeshStandardMaterial;
+  planting: THREE.MeshStandardMaterial;
+  lobby: THREE.MeshStandardMaterial;
 };
 
-/** One low planted ring around the plinth edge, one box per 2 units. */
-function plantingRing(plinthWidth: number, plinthDepth: number) {
-  const halfW = plinthWidth / 2 + 0.55;
-  const halfD = plinthDepth / 2 + 0.55;
-  const boxes: { key: string; x: number; z: number; length: number; rotation: number }[] = [];
+type PodiumProps = {
+  floors: Floor[];
+  progress: ProgressRef;
+};
 
-  const addEdge = (
-    name: string,
-    length: number,
-    place: (t: number) => { x: number; z: number },
-    rotation: number
-  ) => {
-    const count = Math.max(1, Math.round(length / 2));
-    const step = length / count;
+function Podium({ floors, progress }: PodiumProps) {
+  const width = podiumWidth(floors);
+  const depth = podiumDepth();
+  const halfW = width / 2;
+  const halfD = depth / 2;
 
-    for (let i = 0; i < count; i += 1) {
-      const point = place((i + 0.5) * step - length / 2);
-      boxes.push({
-        key: `${name}-${i}`,
-        x: point.x,
-        z: point.z,
-        length: step - 0.35,
-        rotation,
+  const lobby = useMemo(() => {
+    const bays = apartmentLayout(floors[0]);
+    if (bays.length < 2) return { x: 0, width: Math.min(1.9, width - 1) };
+    const start = Math.floor((bays.length - 2) / 2);
+    const left = bays[start];
+    const right = bays[start + 1];
+    return {
+      x: (left.x + right.x) / 2,
+      width: right.x - left.x + BAY_WIDTH,
+    };
+  }, [floors, width]);
+
+  const palette: PodiumPalette = useMemo(
+    () => ({
+      wall: surface(WALL, { roughness: 0.85, metalness: 0.02 }),
+      slab: surface(SLAB, { roughness: 0.8, metalness: 0.02 }),
+      wood: surface(WOOD, { roughness: 0.7, metalness: 0.02 }),
+      planter: surface(PLANTER, { roughness: 0.85, metalness: 0.02 }),
+      planting: surface(PLANTING, { roughness: 0.9, metalness: 0.02 }),
+      lobby: surface(GLASS, {
+        roughness: 0.08,
+        metalness: 0.4,
+        emissive: new THREE.Color(LOBBY_LIGHT),
+        emissiveIntensity: 0,
+      }),
+    }),
+    []
+  );
+
+  const paletteRef = useRef<PodiumPalette | null>(null);
+
+  useEffect(() => {
+    paletteRef.current = palette;
+    return () => {
+      Object.values(palette).forEach((material) => material.dispose());
+      paletteRef.current = null;
+    };
+  }, [palette]);
+
+  useFrame(() => {
+    const reveal = revealAmount(1, progress.current ?? 0);
+    const set = paletteRef.current;
+    if (!set) return;
+
+    set.wall.opacity = reveal;
+    set.slab.opacity = reveal;
+    set.wood.opacity = reveal;
+    set.planter.opacity = reveal;
+    set.planting.opacity = reveal;
+    set.lobby.opacity = reveal;
+    set.lobby.emissiveIntensity = reveal * 0.6;
+  });
+
+  // Planters along the podium front and sides, one every 1.2 units.
+  const planters = useMemo(() => {
+    const items: { key: string; x: number; z: number; rotation: number }[] = [];
+    const frontCount = Math.max(2, Math.round(width / 1.2));
+
+    for (let i = 0; i < frontCount; i += 1) {
+      items.push({
+        key: `front-${i}`,
+        x: -halfW + (i + 0.5) * (width / frontCount),
+        z: halfD + 0.35,
+        rotation: 0,
       });
     }
-  };
 
-  addEdge("front", halfW * 2, (t) => ({ x: t, z: halfD }), 0);
-  addEdge("back", halfW * 2, (t) => ({ x: t, z: -halfD }), 0);
-  addEdge("left", halfD * 2, (t) => ({ x: -halfW, z: t }), Math.PI / 2);
-  addEdge("right", halfD * 2, (t) => ({ x: halfW, z: t }), Math.PI / 2);
+    const sideCount = Math.max(2, Math.round(depth / 1.2));
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < sideCount; i += 1) {
+        items.push({
+          key: `side-${side}-${i}`,
+          x: side * (halfW + 0.35),
+          z: -halfD + (i + 0.5) * (depth / sideCount),
+          rotation: Math.PI / 2,
+        });
+      }
+    }
 
-  return boxes;
+    return items;
+  }, [width, depth, halfW, halfD]);
+
+  const gateSlatStep = 1.6 / 10;
+  const gateLeft = 1.5 - 0.8;
+  const lobbyLeft = lobby.x - lobby.width / 2;
+  const lobbyRight = lobby.x + lobby.width / 2;
+
+  return (
+    <group name="podium">
+      {/* Podium, open in the middle so the lobby sits in a real recess */}
+      <mesh position={[(-halfW + lobbyLeft) / 2, PODIUM_HEIGHT / 2, 0]}>
+        <boxGeometry args={[lobbyLeft + halfW, PODIUM_HEIGHT, depth]} />
+        <primitive object={palette.wall} attach="material" />
+      </mesh>
+      <mesh position={[(halfW + lobbyRight) / 2, PODIUM_HEIGHT / 2, 0]}>
+        <boxGeometry args={[halfW - lobbyRight, PODIUM_HEIGHT, depth]} />
+        <primitive object={palette.wall} attach="material" />
+      </mesh>
+      <mesh position={[lobby.x, 1.1, 0]}>
+        <boxGeometry args={[lobby.width, 0.2, depth]} />
+        <primitive object={palette.wall} attach="material" />
+      </mesh>
+
+      {/* Recessed lobby glazing with warm light */}
+      <mesh position={[lobby.x, 0.5, halfD - 0.4]}>
+        <boxGeometry args={[lobby.width, 0.9, 0.06]} />
+        <primitive object={palette.lobby} attach="material" />
+      </mesh>
+
+      {/* Dark ceiling over the lobby recess */}
+      <mesh position={[lobby.x, 0.98, halfD - 0.2]}>
+        <boxGeometry args={[lobby.width, 0.04, 0.4]} />
+        <primitive object={palette.planter} attach="material" />
+      </mesh>
+
+      {/* Canopy above the lobby */}
+      <mesh position={[lobby.x, PODIUM_HEIGHT - 0.05, halfD + 0.4]}>
+        <boxGeometry args={[2.2, 0.1, 1.2]} />
+        <primitive object={palette.slab} attach="material" />
+      </mesh>
+
+      {/* Wood slat gate beside the lobby */}
+      {Array.from({ length: 10 }, (_, slat) => (
+        <mesh
+          key={`gate-${slat}`}
+          position={[gateLeft + slat * gateSlatStep, 0.5, halfD + 0.02]}
+        >
+          <boxGeometry args={[0.09, 1.0, 0.06]} />
+          <primitive object={palette.wood} attach="material" />
+        </mesh>
+      ))}
+
+      {planters.map((planter) => (
+        <group
+          key={planter.key}
+          position={[planter.x, 0, planter.z]}
+          rotation={[0, planter.rotation, 0]}
+        >
+          <mesh position={[0, 0.2, 0]}>
+            <boxGeometry args={[1.0, 0.4, 0.5]} />
+            <primitive object={palette.planter} attach="material" />
+          </mesh>
+          {[-0.24, 0.24].map((offset) => (
+            <mesh key={offset} position={[offset, 0.46, 0]}>
+              <boxGeometry args={[0.34, 0.12, 0.34]} />
+              <primitive object={palette.planting} attach="material" />
+            </mesh>
+          ))}
+        </group>
+      ))}
+    </group>
+  );
+}
+
+type BuildingDetailsProps = {
+  progress: ProgressRef;
+  finX: number;
+  finHeight: number;
+};
+
+function WoodFin({ progress, finX, finHeight }: BuildingDetailsProps) {
+  const materials = useMemo(
+    () => ({
+      wood: surface(WOOD, { roughness: 0.7, metalness: 0.02 }),
+      slat: surface(SOFFIT, { roughness: 0.9, metalness: 0.02 }),
+    }),
+    []
+  );
+
+  const materialsRef = useRef<typeof materials | null>(null);
+
+  useEffect(() => {
+    materialsRef.current = materials;
+    return () => {
+      materials.wood.dispose();
+      materials.slat.dispose();
+      materialsRef.current = null;
+    };
+  }, [materials]);
+
+  useFrame(() => {
+    // The fin stands the full height, so it arrives with the top floor.
+    const reveal = revealAmount(5, progress.current ?? 0);
+    const set = materialsRef.current;
+    if (!set) return;
+    set.wood.opacity = reveal;
+    set.slat.opacity = reveal;
+  });
+
+  const z = BODY_DEPTH / 2 - 0.125;
+
+  return (
+    <group name="wood-fin">
+      <mesh position={[finX, PODIUM_HEIGHT + finHeight / 2, z]}>
+        <boxGeometry args={[0.7, finHeight, 0.25]} />
+        <primitive object={materials.wood} attach="material" />
+      </mesh>
+      {Array.from({ length: 6 }, (_, slat) => (
+        <mesh
+          key={`fin-slat-${slat}`}
+          position={[finX - 0.28 + slat * (0.56 / 5), PODIUM_HEIGHT + finHeight / 2, z + 0.13]}
+        >
+          <boxGeometry args={[0.03, finHeight, 0.03]} />
+          <primitive object={materials.slat} attach="material" />
+        </mesh>
+      ))}
+    </group>
+  );
 }
 
 export default function Building({ floors, progress }: BuildingProps) {
@@ -551,63 +717,22 @@ export default function Building({ floors, progress }: BuildingProps) {
     [floors]
   );
 
-  const plinthWidth = Math.max(...floors.map(floorWidth)) + PLINTH_MARGIN * 2;
-  const plinthDepth = BASE_DEPTH + PLINTH_MARGIN * 2;
-
-  const planting = useMemo(
-    () => plantingRing(plinthWidth, plinthDepth),
-    [plinthWidth, plinthDepth]
-  );
-
-  const materials: GroundMaterials = useMemo(
-    () => ({
-      plinth: standard(SLAB, { roughness: 0.8, metalness: 0.05 }),
-      plant: standard(PLANT, { roughness: 0.9, metalness: 0.05 }),
-    }),
-    []
-  );
-
-  const materialsRef = useRef<GroundMaterials | null>(null);
-
-  useEffect(() => {
-    materialsRef.current = materials;
-    return () => {
-      materials.plinth.dispose();
-      materials.plant.dispose();
-      materialsRef.current = null;
-    };
-  }, [materials]);
-
-  useFrame(() => {
-    const set = materialsRef.current;
-    if (!set) return;
-    const fade = smoothstep(0, FADE_END, progress.current ?? 0);
-    set.plinth.opacity = fade;
-    set.plant.opacity = fade;
-  });
+  const maxWidth = Math.max(...floors.map(floorWidth));
+  const finHeight = ordered.length * FLOOR_HEIGHT;
 
   return (
     <group name="building">
-      {/* Plinth, centered on x = 0 and z = 0 */}
-      <mesh position={[0, PLINTH_HEIGHT / 2, 0]}>
-        <boxGeometry args={[plinthWidth, PLINTH_HEIGHT, plinthDepth]} />
-        <primitive object={materials.plinth} attach="material" />
-      </mesh>
-
-      {planting.map((box) => (
-        <mesh
-          key={box.key}
-          position={[box.x, 0.175, box.z]}
-          rotation={[0, box.rotation, 0]}
-        >
-          <boxGeometry args={[box.length, 0.35, 0.5]} />
-          <primitive object={materials.plant} attach="material" />
-        </mesh>
-      ))}
+      <Podium floors={ordered} progress={progress} />
 
       {ordered.map((floor) => (
         <FloorBlock key={floor.level} floor={floor} progress={progress} />
       ))}
+
+      <WoodFin
+        progress={progress}
+        finX={maxWidth / 2 + 0.3}
+        finHeight={finHeight}
+      />
     </group>
   );
 }
