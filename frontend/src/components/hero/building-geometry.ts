@@ -21,9 +21,16 @@ export const PODIUM_HEIGHT = 1.2;
 export const PODIUM_MARGIN = 0.8;
 export const PODIUM_DEPTH_MARGIN = 0.6;
 
-export const RECESS_DEPTH = 1;
+/** The recess is cut this far into the front face. */
+export const RECESS_DEPTH = 1.1;
 
-export const SETBACK_PER_LEVEL = 0.25;
+/** The slab is this deep in front of the front face, so balconies have depth. */
+export const BALCONY_DEPTH = 1.2;
+
+/** The slab also runs this far past each side wall. */
+export const SLAB_SIDE_OVERHANG = 0.4;
+
+export const SETBACK_PER_LEVEL = 0.3;
 export const MIN_DEPTH = 3.6;
 
 // Kept for older imports. The layout below no longer uses margins or offsets.
@@ -71,8 +78,8 @@ export function floorY(level: number): number {
   return PODIUM_HEIGHT + (level - 1) * FLOOR_HEIGHT;
 }
 
-export function balconyDepth(level: number): number {
-  return level === 5 ? 1.3 : 1;
+export function balconyDepth(): number {
+  return BALCONY_DEPTH;
 }
 
 /** Podium width: the widest floor plus 0.8 on each side. */
@@ -125,8 +132,8 @@ export function cameraState(progress: number): CameraState {
   const p = clamp(progress, 0, 1);
   return {
     angle: 0.5 + p * 0.6,
-    distance: lerp(26, 19, smoothstep(0.3, 1, p)),
+    distance: lerp(26, 20, smoothstep(0.3, 1, p)),
     height: 4.6,
-    lookAtY: lerp(4.4, 5, p),
+    lookAtY: lerp(4.2, 4.4, p),
   };
 }

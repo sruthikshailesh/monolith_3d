@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import FloorPlan from "@/components/apartment/FloorPlan";
+import { layoutForBedrooms, metresPerUnit, planUnitArea } from "@/components/apartment/layouts";
 import RoomTour from "@/components/apartment/RoomTour";
 import project, { getFloorByLevel } from "@/lib/project";
 
@@ -35,6 +36,11 @@ export default async function ApartmentPage({ params }: { params: Promise<Params
   const apartment = floor?.apartments.find((unit) => unit.id === apartmentId);
 
   if (!floor || !apartment) notFound();
+
+  // The plan is drawn at the apartment's real scale, from its area in project.json.
+  const planRooms = layoutForBedrooms(apartment.bedrooms);
+  const planScale = metresPerUnit(planRooms, apartment.area);
+  const planArea = planUnitArea(planRooms) * planScale * planScale;
 
   const facts = [
     { label: "Area", value: `${apartment.area.toLocaleString("en-US")} sq ft` },
@@ -100,7 +106,11 @@ export default async function ApartmentPage({ params }: { params: Promise<Params
         <section className="mt-14">
           <h2 className="text-xl font-semibold tracking-tight">Floor plan</h2>
           <p className="mt-2 text-sm" style={{ color: "#8a94a6" }}>
-            {`${apartment.bedrooms} bedrooms · drawn to a 9 m scale`}
+            {`${apartment.bedrooms} ${
+              apartment.bedrooms === 1 ? "bedroom" : "bedrooms"
+            } · drawn at 1 unit = ${planScale.toFixed(2)} m · ${planArea.toFixed(
+              1
+            )} m²`}
           </p>
           <div className="mt-6 rounded-2xl border border-white/10 bg-[rgba(14,16,22,0.55)] p-4 sm:p-6">
             <FloorPlan apartment={apartment} />

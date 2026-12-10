@@ -3,17 +3,21 @@
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { PointerEvent, RefObject } from "react";
-import * as THREE from "three";
 
 import { layoutForBedrooms, tourRooms } from "./layouts";
 import type { RoomKind } from "./layouts";
+import RoomScene from "./RoomScene";
 
-const PANORAMAS: Record<"living" | "bedroom", string> = {
-  living: "/panoramas/living.jpg",
-  bedroom: "/panoramas/bedroom.jpg",
-};
+const MAX_PITCH = (45 * Math.PI) / 180;
+const MIN_FOV = 55;
+const MAX_FOV = 75;
 
-const MAX_PITCH = (60 * Math.PI) / 180;
+/** Camera sits inside the room, near the front-left corner, at eye height. */
+const EYE: [number, number, number] = [-1.05, 1.5, 1.95];
+/** Start turned a little right, so the sofa or bed is in view with the window. */
+const START_YAW = -0.3;
+/** Start looking a little down, so the floor and rug show. */
+const START_PITCH = -0.06;
 
 type WebglState = "checking" | "ready" | "unsupported";
 
@@ -41,29 +45,20 @@ function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
 }
 
-function usePanorama(url: string): THREE.Texture | null {
-  const [texture, setTexture] = useState<THREE.Texture | null>(null);
+/** Keep the field of view between 55 and 75 degrees for the viewer's shape. */
+function fovFor(width: number, height: number) {
+  const aspect = width / Math.max(height, 1);
+  return clamp(85 - 20 * aspect, MIN_FOV, MAX_FOV);
+}
 
-  useEffect(() => {
-    let active = true;
-    const loader = new THREE.TextureLoader();
+// Kept out of the component body: the camera is three.js state, not React state.
+type PerspectiveLike = { fov: number; updateProjectionMatrix: () => void };
 
-    loader.load(url, (loaded) => {
-      if (!active) {
-        loaded.dispose();
-        return;
-      }
-      loaded.colorSpace = THREE.SRGBColorSpace;
-      loaded.mapping = THREE.EquirectangularReflectionMapping;
-      setTexture(loaded);
-    });
-
-    return () => {
-      active = false;
-    };
-  }, [url]);
-
-  return texture;
+function applyFov(camera: PerspectiveLike, fov: number) {
+  if (Math.abs(camera.fov - fov) > 0.01) {
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
+  }
 }
 
 function ViewController({
@@ -82,13 +77,16 @@ function ViewController({
   return null;
 }
 
-function Panorama({ texture }: { texture: THREE.Texture }) {
-  return (
-    <mesh>
-      <sphereGeometry args={[50, 64, 40]} />
-      <meshBasicMaterial map={texture} side={THREE.BackSide} toneMapped={false} />
-    </mesh>
-  );
+function CameraFit() {
+  const camera = useThree((state) => state.camera);
+  const size = useThree((state) => state.size);
+  const fov = fovFor(size.width, size.height);
+
+  useFrame(() => {
+    applyFov(camera as unknown as PerspectiveLike, fov);
+  });
+
+  return null;
 }
 
 type RoomTourProps = {
@@ -97,10 +95,12 @@ type RoomTourProps = {
 
 export default function RoomTour({ bedrooms }: RoomTourProps) {
   const rooms = tourRooms(layoutForBedrooms(bedrooms));
-  const [activeKind, setActiveKind] = useState<RoomKind>(rooms[0]?.kind ?? "living");
+  const [activeKind, setActiveKind] = useState<RoomKind>(
+    rooms[0]?.kind ?? "living"
+  );
 
-  const yaw = useRef(0);
-  const pitch = useRef(0);
+  const yaw = useRef(START_YAW);
+  const pitch = useRef(START_PITCH);
   const drag = useRef<{ x: number; y: number } | null>(null);
 
   const supported = useSyncExternalStore(
@@ -109,14 +109,10 @@ export default function RoomTour({ bedrooms }: RoomTourProps) {
     () => "checking" as WebglState
   );
 
-  const url =
-    activeKind === "bedroom" ? PANORAMAS.bedroom : PANORAMAS.living;
-  const texture = usePanorama(url);
-
-  // Each room starts looking straight ahead.
+  // Each room starts from the same view: the window and the far corner.
   useEffect(() => {
-    yaw.current = 0;
-    pitch.current = 0;
+    yaw.current = START_YAW;
+    pitch.current = START_PITCH;
   }, [activeKind]);
 
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
@@ -131,6 +127,7 @@ export default function RoomTour({ bedrooms }: RoomTourProps) {
     const dy = event.clientY - from.y;
     drag.current = { x: event.clientX, y: event.clientY };
 
+    // Horizontal is free to turn all the way around.
     yaw.current -= dx * 0.005;
     pitch.current = clamp(pitch.current - dy * 0.004, -MAX_PITCH, MAX_PITCH);
   };
@@ -181,15 +178,20 @@ export default function RoomTour({ bedrooms }: RoomTourProps) {
         ) : supported === "ready" ? (
           <Canvas
             dpr={[1, 1.5]}
-            camera={{ fov: 72, near: 0.1, far: 120, position: [0, 0, 0] }}
+            camera={{ fov: 62, near: 0.05, far: 40, position: EYE }}
             gl={{ antialias: true }}
           >
+            <color attach="background" args={["#1b1d22"]} />
+            <CameraFit />
             <ViewController yaw={yaw} pitch={pitch} />
-            {texture ? <Panorama texture={texture} /> : null}
+            <RoomScene
+              key={activeKind}
+              kind={activeKind === "bedroom" ? "bedroom" : "living"}
+            />
           </Canvas>
         ) : null}
 
-        {supported !== "unsupported" && !texture ? (
+        {supported === "checking" ? (
           <div className="absolute inset-0 flex items-center justify-center bg-[#0a0b0e]">
             <p className="text-sm" style={{ color: "#8a94a6" }}>
               Loading room…

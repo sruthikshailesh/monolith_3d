@@ -71,6 +71,24 @@ export function layoutForBedrooms(bedrooms: number): RoomRect[] {
   return FOUR_BED;
 }
 
+/** Total plan area of the rooms, in plan units squared. */
+export function planUnitArea(rooms: RoomRect[]): number {
+  return rooms.reduce((sum, room) => sum + room.w * room.h, 0);
+}
+
+/** One sq ft is 0.0929 m². */
+export const SQFT_TO_SQM = 0.0929;
+
+/**
+ * Metres per plan unit, so the drawn rooms add up to the real area.
+ * A 1,280 sq ft unit over 6,624 plan units gives about 0.134 m per unit.
+ */
+export function metresPerUnit(rooms: RoomRect[], areaSqft: number): number {
+  const planArea = planUnitArea(rooms);
+  if (planArea <= 0 || areaSqft <= 0) return 0;
+  return Math.sqrt((areaSqft * SQFT_TO_SQM) / planArea);
+}
+
 /** Rooms that can carry a 360 view, in tab order. */
 export function tourRooms(rooms: RoomRect[]): { kind: RoomKind; label: string }[] {
   const out: { kind: RoomKind; label: string }[] = [];
