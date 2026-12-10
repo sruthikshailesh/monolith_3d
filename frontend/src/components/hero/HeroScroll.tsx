@@ -7,6 +7,7 @@ import type { Project } from "@/lib/project";
 import { smoothstep } from "./building-geometry";
 import FloorPicker from "./FloorPicker";
 import FloorWidget from "./FloorWidget";
+import PlanTransition from "./PlanTransition";
 
 const BuildingScene = dynamic(() => import("./BuildingScene"), {
   ssr: false,
@@ -189,6 +190,8 @@ export default function HeroScroll({ project }: HeroScrollProps) {
             />
           </div>
         ) : null}
+
+        {webgl === "ready" ? <PlanTransition reducedMotion={reducedMotion} /> : null}
 
         {/* Floor picker and glass widget, faded in by scroll progress. */}
         {webgl === "ready" ? (

@@ -24,6 +24,7 @@ import {
   podiumDepth,
   podiumWidth,
   revealAmount,
+  smoothstep,
 } from "./building-geometry";
 import {
   getHoveredLevel,
@@ -31,6 +32,11 @@ import {
   setHoveredLevel,
   toggleSelectedLevel,
 } from "./floor-selection";
+import {
+  getForwardElapsed,
+  isTransitionReducedMotion,
+  startPlanTransition,
+} from "./PlanTransition";
 
 const WALL = "#a39d95";
 const SLAB = "#c0b9ae";
@@ -224,6 +230,7 @@ function FloorBlock({ floor, progress }: FloorBlockProps) {
   }, [bays, floor.level, isPenthouse]);
 
   const paletteRef = useRef<Palette | null>(null);
+  const groupRef = useRef<THREE.Group | null>(null);
 
   useEffect(() => {
     paletteRef.current = palette;
@@ -274,35 +281,64 @@ function FloorBlock({ floor, progress }: FloorBlockProps) {
     const set = paletteRef.current;
     if (!set) return;
 
-    set.wall.opacity = reveal;
-    set.slab.opacity = reveal;
-    set.soffit.opacity = reveal;
-    set.wood.opacity = reveal;
-    set.railMetal.opacity = reveal;
-    set.planter.opacity = reveal;
-    set.planting.opacity = reveal;
-    set.gold.opacity = reveal;
-    set.gold.emissiveIntensity = reveal * 0.2;
+    const fe = getForwardElapsed();
+    const reducedMotion = isTransitionReducedMotion();
+
+    // Transform the floor group for the plan transition.
+    const group = groupRef.current;
+    if (group) {
+      if (reducedMotion) {
+        group.position.z = 0;
+        group.position.y = 0;
+        group.rotation.x = 0;
+      } else if (floor.level === 2) {
+        const liftP = smoothstep(0.4, 1.8, fe);
+        group.position.y = 2 * liftP;
+        group.rotation.x = -Math.PI / 2 * liftP;
+        group.position.z = 0;
+      } else {
+        const slideP = smoothstep(0, 0.8, fe);
+        group.position.z = 1.5 * slideP;
+        group.position.y = 0;
+        group.rotation.x = 0;
+      }
+    }
+
+    // Opacity factor driven by the transition.
+    const factor =
+      floor.level === 2
+        ? 1 - smoothstep(1.6, 2.4, fe)
+        : 1 - 0.92 * smoothstep(0, 0.8, fe);
+
+    set.wall.opacity = reveal * factor;
+    set.slab.opacity = reveal * factor;
+    set.soffit.opacity = reveal * factor;
+    set.wood.opacity = reveal * factor;
+    set.railMetal.opacity = reveal * factor;
+    set.planter.opacity = reveal * factor;
+    set.planting.opacity = reveal * factor;
+    set.gold.opacity = reveal * factor;
+    set.gold.emissiveIntensity = reveal * 0.2 * factor;
     // The railing panel is tinted glass, so it stays mostly clear.
-    set.railing.opacity = reveal * 0.34;
-    set.railing.emissiveIntensity = reveal * 0.3;
-    set.glint.opacity = reveal * 0.1;
+    set.railing.opacity = reveal * 0.34 * factor;
+    set.railing.emissiveIntensity = reveal * 0.3 * factor;
+    set.glint.opacity = reveal * 0.1 * factor;
 
     // Selection multiplies the reveal, it never replaces it.
     const boost = isSelected ? 1.4 : isDimmed ? 0.35 : 1;
 
     set.unitGlass.forEach((material, index) => {
-      material.opacity = reveal;
-      material.emissiveIntensity = reveal * (intensities[index] ?? 0) * boost;
+      material.opacity = reveal * factor;
+      material.emissiveIntensity = reveal * (intensities[index] ?? 0) * boost * factor;
     });
 
-    set.sideGlass.opacity = reveal;
-    set.sideGlass.emissiveIntensity = reveal * sideStrength;
+    set.sideGlass.opacity = reveal * factor;
+    set.sideGlass.emissiveIntensity = reveal * sideStrength * factor;
 
     const line = outlineRef.current;
     if (line) {
       line.opacity =
-        reveal * (isSelected ? 1 : hovered === floor.level ? 0.8 : 0);
+        reveal * factor * (isSelected ? 1 : hovered === floor.level ? 0.8 : 0);
     }
   });
 
@@ -319,6 +355,7 @@ function FloorBlock({ floor, progress }: FloorBlockProps) {
   const handleClick = (event: ThreeEvent<MouseEvent>) => {
     event.stopPropagation();
     toggleSelectedLevel(floor.level);
+    if (floor.level === 2) startPlanTransition();
   };
 
   const boundaries = useMemo(
@@ -345,7 +382,7 @@ function FloorBlock({ floor, progress }: FloorBlockProps) {
   const roofBackZ = roofZ - roofD / 2;
 
   return (
-    <group name={`floor-${floor.level}`}>
+    <group ref={groupRef} name={`floor-${floor.level}`}>
       {/* Cantilever slab: it reaches out in front, over the balcony below */}
       <mesh position={[0, slabY, BALCONY_DEPTH / 2]}>
         <boxGeometry args={[roofW, SLAB_THICKNESS, roofD]} />

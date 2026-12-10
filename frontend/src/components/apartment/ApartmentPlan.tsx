@@ -8,6 +8,8 @@ import type { Room } from "./rooms-l2a";
 type ApartmentPlanProps = {
   rooms: Room[];
   title: string;
+  animateLabels?: boolean;
+  reducedMotion?: boolean;
 };
 
 const SCALE = 40; // px per metre
@@ -23,7 +25,12 @@ const FILL: Record<string, string> = {
   entry: "#8a8f98",
 };
 
-export default function ApartmentPlan({ rooms, title }: ApartmentPlanProps) {
+export default function ApartmentPlan({
+  rooms,
+  title,
+  animateLabels = false,
+  reducedMotion = false,
+}: ApartmentPlanProps) {
   const [selected, setSelected] = useState<Room | null>(null);
 
   // Bounding box in metres.
@@ -83,9 +90,14 @@ export default function ApartmentPlan({ rooms, title }: ApartmentPlanProps) {
         aria-label="Floor plan of apartment L2-A, 70.6 square metres"
       >
         <title>{`${title} of apartment L2-A, 70.6 square metres`}</title>
-        <style>{`.ap-room-group:hover .ap-room { stroke: #d4b06a; }`}</style>
+        <style>{`
+          .ap-room-group:hover .ap-room { stroke: #d4b06a; }
+          @keyframes ap-label-in { from { opacity: 0; } to { opacity: 1; } }
+          .ap-label { opacity: 0; animation: ap-label-in 0.15s ease forwards; }
+          .ap-label-static { opacity: 1; }
+        `}</style>
 
-        {rooms.map((room) => {
+        {rooms.map((room, index) => {
           const rx = toX(room.x - room.w / 2);
           const ry = toY(room.z - room.d / 2);
           const rw = room.w * SCALE;
@@ -122,26 +134,37 @@ export default function ApartmentPlan({ rooms, title }: ApartmentPlanProps) {
                   }}
                 />
               </foreignObject>
-              <text
-                x={cx}
-                y={cy - 6}
-                textAnchor="middle"
-                fontSize={14}
-                fill="#e6e1d8"
-                style={{ pointerEvents: "none" }}
+              <g
+                className={animateLabels ? "ap-label" : "ap-label-static"}
+                style={
+                  animateLabels
+                    ? {
+                        animationDelay: `${reducedMotion ? 0 : 0.6 + index * 0.12}s`,
+                      }
+                    : undefined
+                }
               >
-                {room.name}
-              </text>
-              <text
-                x={cx}
-                y={cy + 12}
-                textAnchor="middle"
-                fontSize={11}
-                fill="#8a94a6"
-                style={{ pointerEvents: "none" }}
-              >
-                {`${area} m²`}
-              </text>
+                <text
+                  x={cx}
+                  y={cy - 6}
+                  textAnchor="middle"
+                  fontSize={14}
+                  fill="#e6e1d8"
+                  style={{ pointerEvents: "none" }}
+                >
+                  {room.name}
+                </text>
+                <text
+                  x={cx}
+                  y={cy + 12}
+                  textAnchor="middle"
+                  fontSize={11}
+                  fill="#8a94a6"
+                  style={{ pointerEvents: "none" }}
+                >
+                  {`${area} m²`}
+                </text>
+              </g>
             </g>
           );
         })}

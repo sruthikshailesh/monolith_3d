@@ -4,6 +4,7 @@ import Link from "next/link";
 
 import type { Floor } from "@/lib/project";
 import { useHoveredLevel, useSelectedLevel } from "./floor-selection";
+import { startPlanTransition } from "./PlanTransition";
 
 const ACCENT = "#5ec8ff";
 const GOLD = "#d8b070";
@@ -72,16 +73,30 @@ function FloorDetails({ floor }: { floor: Floor }) {
         ))}
       </ul>
 
-      <Link
-        href={`/floors/${floor.level}`}
-        className="mt-5 block w-full rounded-full border px-4 py-2 text-center text-xs tracking-wide transition-colors hover:border-white/40 hover:text-[#f2f3f5]"
-        style={{
-          borderColor: "rgba(255, 255, 255, 0.22)",
-          color: SECONDARY,
-        }}
-      >
-        View floor plan
-      </Link>
+      {floor.level === 2 ? (
+        <button
+          type="button"
+          onClick={() => startPlanTransition()}
+          className="mt-5 block w-full rounded-full border px-4 py-2 text-center text-xs tracking-wide transition-colors hover:border-white/40 hover:text-[#f2f3f5]"
+          style={{
+            borderColor: "rgba(255, 255, 255, 0.22)",
+            color: SECONDARY,
+          }}
+        >
+          View floor plan
+        </button>
+      ) : (
+        <Link
+          href={`/floors/${floor.level}`}
+          className="mt-5 block w-full rounded-full border px-4 py-2 text-center text-xs tracking-wide transition-colors hover:border-white/40 hover:text-[#f2f3f5]"
+          style={{
+            borderColor: "rgba(255, 255, 255, 0.22)",
+            color: SECONDARY,
+          }}
+        >
+          View floor plan
+        </Link>
+      )}
     </div>
   );
 }
