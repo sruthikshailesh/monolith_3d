@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import ApartmentPlanSection from "@/components/apartment/ApartmentPlanSection";
 import FloorPlan from "@/components/apartment/FloorPlan";
 import LivingRoomSection from "@/components/apartment/LivingRoomSection";
 import { layoutForBedrooms, metresPerUnit, planUnitArea } from "@/components/apartment/layouts";
@@ -129,6 +130,7 @@ export default async function ApartmentPage({ params }: { params: Promise<Params
         </section>
 
         {apartment.id === "L2-A" ? <LivingRoomSection /> : null}
+        {apartment.id === "L2-A" ? <ApartmentPlanSection /> : null}
 
         <div className="mt-14 flex flex-wrap items-center gap-4 border-t border-white/10 pt-8">
           <Link
