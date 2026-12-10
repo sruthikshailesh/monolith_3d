@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import FloorPlan from "@/components/apartment/FloorPlan";
+import LivingRoomSection from "@/components/apartment/LivingRoomSection";
 import { layoutForBedrooms, metresPerUnit, planUnitArea } from "@/components/apartment/layouts";
 import RoomTour from "@/components/apartment/RoomTour";
 import project, { getFloorByLevel } from "@/lib/project";
@@ -126,6 +127,8 @@ export default async function ApartmentPage({ params }: { params: Promise<Params
             <RoomTour bedrooms={apartment.bedrooms} />
           </div>
         </section>
+
+        {apartment.id === "L2-A" ? <LivingRoomSection /> : null}
 
         <div className="mt-14 flex flex-wrap items-center gap-4 border-t border-white/10 pt-8">
           <Link
