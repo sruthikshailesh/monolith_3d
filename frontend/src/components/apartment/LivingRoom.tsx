@@ -1,7 +1,8 @@
+/* eslint-disable react-hooks/immutability */
 "use client";
 
-import { Canvas, useThree } from "@react-three/fiber";
-import { useEffect, useMemo } from "react";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 
@@ -10,11 +11,112 @@ import { getMaterials } from "./materials";
 
 const living = rooms.find((room) => room.id === "living")!;
 
-function LookAt() {
+const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+
+function subscribeReducedMotion(onChange: () => void) {
+  if (typeof window === "undefined") return () => {};
+  const query = window.matchMedia(REDUCED_MOTION_QUERY);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+
+function readReducedMotion() {
+  if (typeof window === "undefined") return false;
+  return window.matchMedia(REDUCED_MOTION_QUERY).matches;
+}
+
+// Starting yaw points the camera toward the sofa at (0.6, 0.9, -1.2).
+const START_YAW = Math.atan2(0.6 - -1.0, -(-1.2 - 2.8));
+const PITCH_LIMIT = 0.785;
+const DRIFT_SPEED = 0.01;
+const DRIFT_LIMIT = 0.25;
+const RESUME_DELAY = 4000;
+
+function LookController() {
   const camera = useThree((state) => state.camera);
+  const gl = useThree((state) => state.gl);
+
+  const yaw = useRef(START_YAW);
+  const pitch = useRef(0);
+  const dragging = useRef(false);
+  const last = useRef<{ x: number; y: number } | null>(null);
+  const lastEventTime = useRef<number>(0);
+  const driftDir = useRef(1);
+
+  const reducedMotion = useSyncExternalStore(
+    subscribeReducedMotion,
+    readReducedMotion,
+    () => false
+  );
+
   useEffect(() => {
-    camera.lookAt(0.6, 0.9, -1.2);
-  }, [camera]);
+    lastEventTime.current = performance.now();
+    const canvas = gl.domElement;
+    canvas.style.touchAction = "none";
+
+    const onDown = (e: PointerEvent) => {
+      dragging.current = true;
+      last.current = { x: e.clientX, y: e.clientY };
+      lastEventTime.current = performance.now();
+      try {
+        canvas.setPointerCapture(e.pointerId);
+      } catch {
+        // ignore
+      }
+    };
+
+    const onMove = (e: PointerEvent) => {
+      if (!dragging.current || !last.current) return;
+      const dx = e.clientX - last.current.x;
+      const dy = e.clientY - last.current.y;
+      last.current = { x: e.clientX, y: e.clientY };
+      lastEventTime.current = performance.now();
+      yaw.current -= dx * 0.004;
+      pitch.current -= dy * 0.004;
+      if (pitch.current > PITCH_LIMIT) pitch.current = PITCH_LIMIT;
+      if (pitch.current < -PITCH_LIMIT) pitch.current = -PITCH_LIMIT;
+    };
+
+    const onUp = (e: PointerEvent) => {
+      dragging.current = false;
+      last.current = null;
+      lastEventTime.current = performance.now();
+      try {
+        canvas.releasePointerCapture(e.pointerId);
+      } catch {
+        // ignore
+      }
+    };
+
+    canvas.addEventListener("pointerdown", onDown);
+    canvas.addEventListener("pointermove", onMove);
+    canvas.addEventListener("pointerup", onUp);
+    canvas.addEventListener("pointercancel", onUp);
+
+    return () => {
+      canvas.removeEventListener("pointerdown", onDown);
+      canvas.removeEventListener("pointermove", onMove);
+      canvas.removeEventListener("pointerup", onUp);
+      canvas.removeEventListener("pointercancel", onUp);
+    };
+  }, [gl]);
+
+  useFrame((_, delta) => {
+    if (!reducedMotion && !dragging.current) {
+      const now = performance.now();
+      if (now - lastEventTime.current > RESUME_DELAY) {
+        const offset = yaw.current - START_YAW;
+        if (offset > DRIFT_LIMIT) driftDir.current = -1;
+        else if (offset < -DRIFT_LIMIT) driftDir.current = 1;
+        yaw.current += driftDir.current * DRIFT_SPEED * delta;
+      }
+    }
+
+    camera.quaternion.setFromEuler(
+      new THREE.Euler(pitch.current, yaw.current, 0, "YXZ")
+    );
+  });
+
   return null;
 }
 
@@ -33,6 +135,7 @@ function SceneSetup() {
     scene.environment = envTex;
     scene.environmentIntensity = 0.35;
     pmrem.dispose();
+    /* eslint-enable react-hooks/immutability */
 
     return () => {
       scene.environment = null;
@@ -53,11 +156,11 @@ export default function LivingRoom() {
 
   return (
     <Canvas
-      camera={{ position: [-1.0, 1.5, 2.8], fov: 55 }}
+      camera={{ position: [-1.0, 1.5, 2.8], fov: 60 }}
       gl={{ antialias: true }}
     >
       <SceneSetup />
-      <LookAt />
+      <LookController />
 
       <hemisphereLight args={["#f2ece2", "#3a2f25", 0.4]} />
       <directionalLight
